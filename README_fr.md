@@ -60,11 +60,20 @@ gradle run -Dab3d.disk=../adf-extract
 
 ### Résolution
 
-La vue est calculée à 576×480, six fois plus fin que les 96×80 de l'original.
-`-Dab3d.res=N` (de 1 à 12) change ce facteur ; `-Dab3d.res=1` rend l'image
-d'origine, au pixel près. Le jeu se déroule exactement pareil dans les deux cas.
+La dernière ligne du menu principal, **GRAPHICS**, choisit entre **EXTENDED** et
+**ORIGINAL** ; le choix est retenu. Extended calcule la vue à 576×480, six fois
+plus fin que les 96×80 de l'original ; original rend son image, au pixel près.
+`-Dab3d.res=N` (de 1 à 12) change ce facteur, et décide alors lequel des deux
+est actif au lancement (1 pour l'original). Le jeu se déroule exactement pareil dans les deux cas.
 L'image suit la taille de la fenêtre ; agrandie en plein écran, N = 8 ou plus
 profite des pixels en plus.
+
+### Cadence
+
+L'original fait avancer ennemis, tirs et explosions une fois par image dessinée,
+et il en dessinait une tous les quelques cinquantièmes de seconde. Le portage le
+fait tous les trois cinquantièmes, et montre les choses en chemin entre deux.
+`-Dab3d.pace=N` (de 1 à 15) change cette durée.
 
 ### Application autonome
 
@@ -243,7 +252,9 @@ Le code note ce qu'il trouve plutôt que de le lisser.
   par le jeu ne peut jamais restituer plus que la dernière arme, alors que
   `GETSTATS` en relit quatre.
 - `ComputeBlast` écrit `add.w 32,d3` sans `#` : lu à la lettre, c'est le mot à
-  l'adresse absolue 32, et l'atténuation du souffle disparaîtrait.
+  l'adresse absolue 32, `$00F8` sur une machine dont la ROM est en `$F80000`, et
+  l'atténuation du souffle disparaît : pleine force jusqu'au bord. Le portage fait
+  de même.
 - Le bloc qui calcule la hauteur au franchissement d'une ligne soustrait `a4`,
   qui est le pointeur de la zone de destination depuis le haut de la boucle.
 - La musique de fond ne démarre jamais : la boucle n'appelle le lecteur que si
@@ -314,6 +325,18 @@ coin, le joueur était renvoyé en arrière une image sur deux. Un déplacement 
 finit derrière son point de départ est désormais refusé
 (`Player.REFUSE_BACKSLIDE`), comme l'est déjà celui qui sort de toute salle.
 
+Les tirs et les explosions, eux, étaient invisibles : un objet était jugé en jeu
+ou non une seule fois, au chargement du niveau, et un tir ne l'est pas encore à ce
+moment-là. L'explosion et les deux marines suivants empruntent en outre les images
+d'un autre sprite, mais ont leur propre palette.
+
+Les combats aussi sonnaient faux : les ennemis voyaient à travers murs et marches,
+tous avançaient en tirant alors que deux espèces seulement le font, les volants
+marchaient, et une grenade en fin de vie disparaissait au lieu d'exploser. Les
+armes instantanées marquent désormais leur impact, les explosions projettent leurs
+boules de feu et éclairent les salles, les murs les arrêtent, et les ennemis visent
+devant le joueur. `CombatCheck` surveille tout cela.
+
 ## Ce qui manque
 
 Le mode deux joueurs, et le grand alien laid (`BigUglyAlien.s`), inclus mais
@@ -321,13 +344,12 @@ qu'aucun type ne fait appeler.
 
 Trois écarts assumés subsistent dans le moteur, tous commentés à l'endroit
 où ils sont : un refus de déplacement qui n'existe pas dans l'original, parce que
-le glissement transcrit laisse un résidu que le sien n'a pas ; le ver, l'arbre et la grosse chose rouge qui, en attaquant, gardent la salle où
+le glissement transcrit laisse un résidu que le sien n'a pas ; les ennemis qui tirent sans avancer, qui gardent la salle où
 ils sont — l'original appelle `MoveObject`, remet l'ancienne position, mais
 garde la salle d'arrivée ; et `FindCloseRoom` (`CloseRoom`), qui choisit dans
 quelle salle dessiner un grand sprite à cheval sur deux, et qui lance sa seconde
 sonde depuis la salle de la créature et non depuis celle où la première s'est
-arrêtée, et l'arrêt au premier mur garde le point glissé plutôt que de
-calculer le point d'impact.
+arrêtée.
 
 ## Mentions légales et données du jeu
 

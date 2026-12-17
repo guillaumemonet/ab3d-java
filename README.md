@@ -59,11 +59,20 @@ gradle run -Dab3d.disk=../adf-extract
 
 ### Resolution
 
-The view is drawn at 576×480, six times finer than the original's 96×80.
-`-Dab3d.res=N` (1 to 12) changes that factor; `-Dab3d.res=1` gives the original
-picture, pixel for pixel. The game plays exactly the same either way. The
+The last line of the main menu, **GRAPHICS**, switches between **EXTENDED** and
+**ORIGINAL**; the choice is remembered. Extended draws the view at 576×480, six
+times finer than the original's 96×80; original gives its picture, pixel for
+pixel. `-Dab3d.res=N` (1 to 12) changes the factor, and then decides which of
+the two the game starts with (1 is the original). The game plays exactly the same either way. The
 picture follows the size of the window; on a maximised one, N = 8 or more makes
 use of the extra pixels.
+
+### Pace
+
+The original advances its enemies, shots and explosions once for each picture it
+draws, and drew one every few fiftieths of a second. The port does it every
+three fiftieths and shows things on their way in between. `-Dab3d.pace=N` (1 to
+15) changes that.
 
 ### Standalone application
 
@@ -236,7 +245,8 @@ The code notes what it finds rather than smoothing it over.
   by the game can never restore more than the last weapon, although
   `GETSTATS` reads four back.
 - `ComputeBlast` writes `add.w 32,d3` without `#`: taken literally, that is the
-  word at absolute address 32, and the blast falloff would disappear.
+  word at absolute address 32, `$00F8` on a machine with its ROM at `$F80000`,
+  and the blast falloff disappears: full force out to its edge. The port does so.
 - The block that computes the height when crossing a line subtracts `a4`,
   which has been the destination zone pointer since the top of the loop.
 - The background music never starts: the loop only calls the player if byte 3
@@ -276,6 +286,15 @@ that clash with their neighbours.
   levels ask for. But `jg.s` includes `wallchunk.s`, which gives the whole
   list: four guesses were wrong (6, 8, 9 and 13), and a texture of the wrong
   size comes out as mush.
+- **Invisible shots and explosions.** Whether an object is in play was read once,
+  when the level loaded, and a shot is not in play yet then: no projectile, no
+  explosion, no debris was ever drawn. And the explosion and the two later
+  marines borrow another sprite's pictures but have palettes of their own.
+- **Fights that felt wrong.** Enemies saw through walls and steps, all of them
+  advanced while firing where only two kinds do, the flying ones walked, and a
+  grenade whose time was up vanished instead of going off. Instant guns now burst
+  where they hit, explosions throw their fireballs and light the rooms, walls
+  stop them, and enemy shots lead the player. `CombatCheck` watches all of it.
 - **Jerky movement.** The game advances fifty times a second, the screen shows
   sixty: one frame in six did not move. The display now places the eye between
   the last two ticks; everything that decides something keeps the tick
@@ -312,14 +331,12 @@ by no type.
 
 Three deliberate deviations remain in the engine, all commented where they
 are: a refused move that does not exist in the original, because the
-transcribed sliding leaves a residue the original's does not; the worm, the
-tree and the big red thing which, when attacking, keep the room they are in —
+transcribed sliding leaves a residue the original's does not; the enemies that
+hold their ground when attacking, which keep the room they are in —
 the original calls `MoveObject`, restores the old position, but keeps the
 arrival room; and `FindCloseRoom` (`CloseRoom`), which chooses in which room to
 draw a large sprite straddling two, and which launches its second probe from
-the creature's room and not from the one where the first stopped, and the stop
-at the first wall keeps the slid point rather than computing the point of
-impact.
+the creature's room and not from the one where the first stopped.
 
 ## Legal Notice & Game Assets
 

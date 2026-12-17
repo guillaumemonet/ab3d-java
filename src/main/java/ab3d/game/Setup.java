@@ -214,6 +214,32 @@ public final class Setup {
         return p;
     }
 
+    private static final String OPTIONS = "options.properties", KEY_GRAPHICS = "graphics";
+
+    /** Whether the finer picture was chosen last time; it is until told otherwise. */
+    public static boolean extendedGraphics() {
+        Properties p = new Properties();
+        try (var in = Files.newInputStream(home().resolve(OPTIONS))) {
+            p.load(in);
+        } catch (IOException ignored) {
+            // nothing chosen yet
+        }
+        return !"original".equals(p.getProperty(KEY_GRAPHICS));
+    }
+
+    public static void saveExtendedGraphics(boolean extended) {
+        Properties p = new Properties();
+        p.setProperty(KEY_GRAPHICS, extended ? "extended" : "original");
+        try {
+            Files.createDirectories(home());
+            try (var out = Files.newOutputStream(home().resolve(OPTIONS))) {
+                p.store(out, "Alien Breed 3D");
+            }
+        } catch (IOException ignored) {
+            // not being able to remember only means choosing again next time
+        }
+    }
+
     private static void save(Path root, Path disk) {
         Properties p = new Properties();
         p.setProperty(KEY_ROOT, root.toAbsolutePath().toString());

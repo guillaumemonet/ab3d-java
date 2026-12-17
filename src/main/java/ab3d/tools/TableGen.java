@@ -195,7 +195,7 @@ public final class TableGen {
 
             int[][] basePal = new int[SpriteBank.SHEETS.length][];
             for (int i = 0; i < basePal.length; i++) {
-                Path pal = ab3d.data.SpriteSheet.paletteFile(game, SpriteBank.SHEETS[i]);
+                Path pal = ab3d.data.SpriteSheet.paletteFile(game, SpriteBank.PALETTES[i]);
                 if (!Files.isRegularFile(pal)) {
                     basePal[i] = new int[0];
                     continue;
@@ -209,8 +209,8 @@ public final class TableGen {
             }
             table(w, "SPRITE_PALETTE",
                   "The top row of each sheet's {@code .pal}: thirty-two colours "
-                  + "at full brightness, in the order {@code SHEETS} has the "
-                  + "sheets. The fourteen darker rows are not here because "
+                  + "at full brightness, in the order {@code PALETTES} has "
+                  + "them. The fourteen darker rows are not here because "
                   + "{@link ab3d.data.Shading} works them out.", basePal);
 
             w.println("}");

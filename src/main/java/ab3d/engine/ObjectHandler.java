@@ -151,7 +151,8 @@ public final class ObjectHandler {
                 continue;
             }
             if (type == Barrel.TYPE && barrel != null) {
-                barrel.update(base, playerZone, playerInTop);   // JUMPBARREL
+                barrel.update(base, new AlienControl.Spot(playerZone, playerInTop,
+                        playerX, playerZ, playerY >> 7));       // JUMPBARREL
                 continue;
             }
             if (type == GasPipe.TYPE && gasPipe != null) {

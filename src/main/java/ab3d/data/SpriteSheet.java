@@ -62,6 +62,12 @@ public final class SpriteSheet {
     }
 
     public static SpriteSheet load(GameData game, String name) throws IOException {
+        return load(game, name, name);
+    }
+
+    /** @param colours whose {@code .pal} to show it in, which may not be its own */
+    static SpriteSheet load(GameData game, String name, String colours)
+            throws IOException {
         Path wad = game.include(name + ".wad");
         Path ptr = game.include(name + ".ptr");
         if (!Files.isRegularFile(wad) || !Files.isRegularFile(ptr)) {
@@ -70,7 +76,7 @@ public final class SpriteSheet {
         return new SpriteSheet(name,
                 SbDepacker.unpack(Files.readAllBytes(wad)),
                 SbDepacker.unpack(Files.readAllBytes(ptr)),
-                palette(game, name));
+                palette(game, colours));
     }
 
     /**
@@ -88,8 +94,8 @@ public final class SpriteSheet {
         if (Files.isRegularFile(pal)) {
             return SbDepacker.unpack(Files.readAllBytes(pal));
         }
-        for (int i = 0; i < SpriteBank.SHEETS.length; i++) {
-            if (SpriteBank.SHEETS[i].equals(name)
+        for (int i = 0; i < SpriteBank.PALETTES.length; i++) {
+            if (SpriteBank.PALETTES[i].equals(name)
                     && i < ab3d.gen.Tables.SPRITE_PALETTE.length
                     && ab3d.gen.Tables.SPRITE_PALETTE[i].length > 0) {
                 return Shading.ramp(ab3d.gen.Tables.SPRITE_PALETTE[i]);

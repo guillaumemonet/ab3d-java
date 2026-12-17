@@ -50,7 +50,7 @@ public final class Enemy {
                        int shotType, int shotSpeed, int shotShift,
                        Traits traits) {
 
-        /** The five kinds the first levels place, which need no traits. */
+        /** For a kind that behaves as the first two files do. */
         Kind(String name, int type, int spriteSize, int extLen,
              int thingHeight, int standOff, int deadOff, int slot,
              int[] dying, int range, boolean circles,
@@ -59,7 +59,7 @@ public final class Enemy {
              int shotType, int shotSpeed, int shotShift) {
             this(name, type, spriteSize, extLen, thingHeight, standOff, deadOff,
                  slot, dying, range, circles, bite, biteGap, shoot, projectile,
-                 falls, turns, shotType, shotSpeed, shotShift, Traits.NONE);
+                 falls, turns, shotType, shotSpeed, shotShift, new Traits());
         }
     }
 
@@ -72,7 +72,7 @@ public final class Enemy {
     public static final Kind MARINE = new Kind(
             "marine", 12, 0x1f1f, 80, 128 * 128, 64, 64, 10,
             run(6, 18, 10, 17, 10, 16), 80, false, 0, 0, 4,
-            false, false, false, 0, 0, 0);
+            false, false, false, 0, 0, 0, new Traits().staticAttack());
 
     /**
      * {@code ItsAToughMarine}: the same again from a different graphic slot.
@@ -85,26 +85,38 @@ public final class Enemy {
     public static final Kind TOUGH_MARINE = new Kind(
             "tough", 18, 0x1f1f, 80, 128 * 128, 64, 64, 16,
             run(6, 18, 10, 17, 10, 16), 80, false, 0, 0, 7,
-            true, false, false, 6, 32, 4);
+            true, false, false, 6, 32, 4,
+            new Traits().scale(0x4545).holdsGround().cool(0, 31, 50)
+                    .gun(Sound.FIRE, -10));
 
-    /** {@code ItsAFlameMarine}: two damage rather than four, and slot seventeen. */
+    /**
+     * {@code ItsAFlameMarine}, which carries a shotgun whatever its name says.
+     *
+     * Five pellets at two damage each, every one rolled for, and then a wait of
+     * two hundred ticks or more.
+     */
     public static final Kind FLAME_MARINE = new Kind(
             "flame", 19, 0x1f1f, 80, 128 * 128, 64, 64, 17,
             run(6, 18, 10, 17, 10, 16), 80, false, 0, 0, 2,
-            false, false, false, 0, 0, 0);
+            false, false, false, 0, 0, 0,
+            new Traits().scale(0x4545).holdsGround().cool(0, 255, 200)
+                    .attackWait(30).gun(Sound.SHOTGUN, -100).pellets(5));
 
     /**
      * {@code ItsAFlyingScalyBall}: the one that is built differently.
      *
-     * It has no list of dying frames. Killed, it falls -- sixteen units a frame
-     * -- until it reaches the floor, and only then bursts. And a new direction
-     * for it is a turn of up to a quarter either way from the one it is on
-     * rather than a fresh angle, which is what makes it wheel about instead of
-     * darting. Its shot is a bullet like the tough marine's.
+     * It flies: it drifts up and down between floor and roof, turning as it goes,
+     * and picks a new climb and a new turn every so often instead of a new
+     * direction. It has no list of dying frames. Killed, it falls -- sixteen
+     * units a tick -- until it reaches the floor, and only then bursts. Its shot
+     * is a bullet like the tough marine's.
      */
     public static final Kind FLYING = new Kind(
             "flying", 8, 0x1f1f, 160, 96 * 128, 64, 64, 4,
-            new int[0], 120, false, 0, 0, 5, true, true, true, 0, 16, 3);
+            new int[0], 120, false, 0, 0, 5, true, true, true, 0, 16, 3,
+            new Traits().scale(0x6060).holdsGround().cool(0, 0, 50)
+                    .attackWait(30).wait(31, 10).frames(16, 17).walksInAttack()
+                    .gun(Sound.WHOOSH, -10).scream(Sound.LOW_SCREAM).flies());
 
     /** What becomes of a thing once its lives run out. */
     public enum Death {
@@ -123,60 +135,145 @@ public final class Enemy {
     }
 
     /**
-     * What the files written after the first five differ by.
+     * What the files differ by beyond the numbers of a {@link Kind}.
      *
-     * halfworm.s, tree.s and bigredthing.s are copies of one another -- fewer
-     * than three hundred lines apart in nine hundred -- but they are copies of
-     * MutantMarine.s at a further remove, and some of what changed is how they
-     * behave rather than a number. All three stand their ground to fire:
-     * {@code move.w oldx,(a1)} where the marine writes {@code newx}, so they turn
-     * to face the player and stay where they are. Two fire in bursts, counting
-     * {@code ThirdTimer} below nought a shot at a time. All three wear armour:
-     * {@code asr.b #2,d2} takes a quarter of every hit.
-     *
-     * @param scale       {@code move.w #n,6(a0)}: the width and height the
-     *                    sprite is scaled to, rewritten every frame, or -1
-     * @param armour      the shift taken off the damage, nought for none
-     * @param armourFloor whether a hit that the shift takes to nothing still
-     *                    counts as one -- {@code bne .notovercoat / moveq #1}
-     *                    -- rather than being shrugged off
-     * @param death       what it leaves
-     * @param goneAt      damage at or past this leaves no body
-     * @param pieces      how many bits it comes apart into, or -1 for the
-     *                    quarter of the damage the marines use
-     * @param attackWait  {@code move.w #n,FourthTimer(a0)} while prowling
-     * @param walkTime    {@code move.w #n,ObjTimer(a0)}: how long one prowl
-     *                    direction lasts
-     * @param holdsGround whether it fires from where it stands
-     * @param burst       shots in a burst, nought for the marine's one at a time
-     * @param coolShift   {@code lsr.w #n,d0} before the mask, for the wait
-     *                    after a burst
-     * @param coolMask    and the mask
-     * @param coolBase    and what is added
-     * @param frontFrame  the attack frame when it faces the player square on
-     *                    -- {@code asl.l #2,d0 / bne.s .notflfl / move.l #16,d0}
-     *                    -- or -1 to keep the side
-     * @param fireFrame   {@code move.l #$d0011,8(a0)}: the frame of the shot
-     * @param shotOffMult {@code SHOTOFFMULT}: how far to one side the shot
-     *                    leaves from, in 256ths of a frame's travel
-     * @param shotYOff    {@code SHOTYOFF}
-     * @param spawnsEye   whether its attack is an eyeball rather than a shot
-     * @param scream      {@code screamsound}
-     * @param walkBase    the frame the walk cycle adds to, when it ignores the
-     *                    side it is seen from; -1 when it does not
+     * The defaults are what the red alien and the mutant marine do, the only two
+     * that come for the player. Everything else turns to face them and fires from
+     * where it stands: {@code move.w oldx,(a1)} where the marine writes
+     * {@code newx}. Some fire in bursts, some wear armour, two of them fly.
      */
-    public record Traits(int scale, int armour, boolean armourFloor,
-                         Death death, int goneAt, int pieces,
-                         int attackWait, int walkTime, boolean holdsGround,
-                         int burst, int coolShift, int coolMask, int coolBase,
-                         int frontFrame, int fireFrame,
-                         int shotOffMult, int shotYOff, boolean spawnsEye,
-                         int scream, int walkBase) {
+    public static final class Traits {
+        int scale = -1;
+        /** How many times each hit is halved. */
+        public int armour;
+        /** Whether a hit that small still takes one. */
+        public boolean armourFloor;
+        Death death = Death.BODY;
+        int goneAt = 40, pieces = -1;
+        int attackWait = 25, walkTime = 50, waitMask = 63, waitBase = 20;
+        boolean holdsGround, flies, staticAttack, walksInAttack, spawnsEye;
+        int burst, coolShift, coolMask = 255, coolBase = 50;
+        int frontFrame = -1, fireFrame = -1, walkBase = -1;
+        int shotOffMult, shotYOff;
+        int scream = Sound.SCREAM, fireSound = Sound.ENEMY_SHOT;
+        int fireLight = -100, pellets = 1;
 
-        /** What the five files of the first levels do. */
-        public static final Traits NONE = new Traits(
-                -1, 0, false, Death.BODY, 40, -1, 25, 50, false,
-                0, 0, 255, 50, -1, -1, 0, 0, false, Sound.SCREAM, -1);
+        /** The width and height it is drawn at, a byte each. */
+        Traits scale(int size) {
+            scale = size;
+            return this;
+        }
+
+        /** Takes a quarter of every hit. */
+        Traits armour(boolean alwaysHurts) {
+            armour = 2;
+            armourFloor = alwaysHurts;
+            return this;
+        }
+
+        /** What it leaves, the damage that leaves nothing, and how many pieces. */
+        Traits dies(Death how, int nothingLeftAt, int bits) {
+            death = how;
+            goneAt = nothingLeftAt;
+            pieces = bits;
+            return this;
+        }
+
+        /** How long it takes aim, counted while it prowls. */
+        Traits attackWait(int ticks) {
+            attackWait = ticks;
+            return this;
+        }
+
+        /** How long it walks one way. */
+        Traits walkTime(int ticks) {
+            walkTime = ticks;
+            return this;
+        }
+
+        /** How long it takes to notice the player: a random part and a fixed one. */
+        Traits wait(int mask, int base) {
+            waitMask = mask;
+            waitBase = base;
+            return this;
+        }
+
+        Traits holdsGround() {
+            holdsGround = true;
+            return this;
+        }
+
+        Traits flies() {
+            flies = true;
+            return this;
+        }
+
+        /** It does not move its legs while it attacks. */
+        Traits staticAttack() {
+            staticAttack = true;
+            return this;
+        }
+
+        Traits walksInAttack() {
+            walksInAttack = true;
+            return this;
+        }
+
+        Traits spawnsEye() {
+            spawnsEye = true;
+            return this;
+        }
+
+        /** Shots to a burst; one at a time when it is not given. */
+        Traits burst(int shots) {
+            burst = shots;
+            return this;
+        }
+
+        /** The wait after firing: a random number shifted, masked, and added to. */
+        Traits cool(int shift, int mask, int base) {
+            coolShift = shift;
+            coolMask = mask;
+            coolBase = base;
+            return this;
+        }
+
+        /** The frame that faces the player square on, and the one that fires. */
+        Traits frames(int front, int fire) {
+            frontFrame = front;
+            fireFrame = fire;
+            return this;
+        }
+
+        /** It has no sides: only this frame and the walk cycle after it. */
+        Traits walkBase(int frame) {
+            walkBase = frame;
+            return this;
+        }
+
+        /** How far to the side and up its shots leave from. */
+        Traits muzzle(int side, int up) {
+            shotOffMult = side;
+            shotYOff = up;
+            return this;
+        }
+
+        /** The noise it fires with and how it lights up. */
+        Traits gun(int noise, int light) {
+            fireSound = noise;
+            fireLight = light;
+            return this;
+        }
+
+        Traits pellets(int each) {
+            pellets = each;
+            return this;
+        }
+
+        Traits scream(int sample) {
+            scream = sample;
+            return this;
+        }
     }
 
     /**
@@ -193,9 +290,10 @@ public final class Enemy {
             "worm", 13, 44 * 256 + 49, 80, 200 * 128, 100, 100, 13,
             run(6, 20, 10, 19, 10, 18), 80, false, 0, 0, 10,
             true, false, false, 5, 16, 3,
-            new Traits(90 * 256 + 100, 2, true, Death.BODY, 80, -1, 30, 50,
-                       true, 4, 4, 255, 100, 16, 17, 700, -10 * 128, false,
-                       Sound.WORM_PAIN, -1));
+            new Traits().scale(90 * 256 + 100).armour(true).dies(Death.BODY, 80, -1)
+                    .attackWait(30).holdsGround().burst(4).cool(4, 255, 100)
+                    .frames(16, 17).muzzle(700, -10 * 128)
+                    .gun(Sound.BADDIE_GUN, -100).scream(Sound.WORM_PAIN));
 
     /**
      * {@code ItsABigRedThing}: the one at the end of the last level.
@@ -209,9 +307,10 @@ public final class Enemy {
             "wellhard", 14, 63 * 256 + 63, 160, 456 * 128, 256, 128, 14,
             new int[0], 80, false, 0, 0, 10,
             true, false, false, 2, 32, 4,
-            new Traits(0xfefe, 2, true, Death.KEY, 256, 7, 70, 150,
-                       true, 2, 0, 127, 100, 16, 17, -700, -10 * 128, false,
-                       Sound.WORM_PAIN, -1));
+            new Traits().scale(0xfefe).armour(true).dies(Death.KEY, 256, 7)
+                    .attackWait(70).walkTime(150).holdsGround().burst(2)
+                    .cool(0, 127, 100).frames(16, 17).muzzle(-700, -10 * 128)
+                    .gun(Sound.BADDIE_GUN, -100).scream(Sound.WORM_PAIN));
 
     /**
      * {@code ItsATree}: it does not shoot, it sows.
@@ -225,9 +324,9 @@ public final class Enemy {
             "tree", 16, 31 * 256 + 31, 80, 200 * 128, 100, 64, 15,
             new int[0], 80, false, 0, 0, 0,
             false, false, false, 0, 0, 0,
-            new Traits(128 * 256 + 128, 2, false, Death.VANISH, 0, 7, 30, 50,
-                       true, 0, 0, 127, 300, 16, 17, 0, 0, true,
-                       Sound.WORM_PAIN, -1));
+            new Traits().scale(128 * 256 + 128).armour(false).dies(Death.VANISH, 0, 7)
+                    .attackWait(30).holdsGround().cool(0, 127, 300).frames(16, 17)
+                    .spawnsEye().scream(Sound.WORM_PAIN));
 
     /**
      * {@code ItsAEyeBall}: what a tree sows, and nothing places directly.
@@ -240,9 +339,10 @@ public final class Enemy {
     public static final Kind EYE = new Kind(
             "eyeball", 17, 0x0f1f, 160, 96 * 128, 64, 64, 15,
             new int[0], 80, false, 0, 0, 5, true, false, true, 0, 16, 3,
-            new Traits(0x1020, 0, false, Death.VANISH, 0, 9, 25, 50, false,
-                       0, 0, 255, 50, -1, -1, 0, 0, false, Sound.LOW_SCREAM,
-                       18));
+            new Traits().scale(0x1020).dies(Death.VANISH, 0, 9).holdsGround()
+                    .attackWait(30).wait(31, 10).cool(0, 0, 50).frames(-1, 18)
+                    .walkBase(18).gun(Sound.WHOOSH, -10).scream(Sound.LOW_SCREAM)
+                    .flies());
 
     public static final Kind[] KINDS = {NASTY, MARINE, TOUGH_MARINE,
                                         FLAME_MARINE, FLYING, WORM, BIG_RED,
@@ -271,6 +371,8 @@ public final class Enemy {
     public static final int AWAY_FROM_WALL = 1;
     /** {@code cmp.w #20,FourthTimer(a0) / bgt .cantshoot}. */
     private static final int SHOOT_AT = 20;
+    /** {@code #$1000000}: a flyer may drop as far as it likes. */
+    private static final int ANY_DROP = 0x1000000;
 
     private final Level lv;
     private final AlienControl alien;
@@ -282,7 +384,11 @@ public final class Enemy {
     public Bullets bullets;
     public ab3d.data.GunData guns;
     public ab3d.data.SineTable sine;
-    private int lastPlayerX, lastPlayerZ, lastPlayerY;
+    /** The light of each room, which is the light of whatever stands in it. */
+    public Lights lights;
+    /** Where the player is, and {@code yoff} in full. */
+    private AlienControl.Spot player;
+    private int playerY;
 
     /** {@code asl.w #4,d0 / add.w d0,4(a0)}: how fast a dead flyer drops. */
     private static final int FALL_SPEED = 16;
@@ -383,7 +489,7 @@ public final class Enemy {
      * took its steps as if it stood where the player does.
      */
     private int topOf(Kind k, int base) {
-        int lift = k == BIG_RED ? 200 : k.standOff();   // sub.w #200 for that one
+        int lift = k == BIG_RED ? 200 : k.traits().flies ? 48 : k.standOff();
         return (short) (lv.data.s16(base + Obj.HEIGHT) - lift) << 7;
     }
 
@@ -395,13 +501,12 @@ public final class Enemy {
     private void routine(Kind k, int base, int frames, int px, int pz, int py,
                          int playerZone, boolean playerInTop,
                          int sinval, int cosval) {
-        lastPlayerX = px;
-        lastPlayerZ = pz;
-        lastPlayerY = py;
+        player = new AlienControl.Spot(playerZone, playerInTop, px, pz, py >> 7);
+        playerY = py;
         lv.data.setS16(base + Obj.SPRITE_SIZE, k.spriteSize());
         Traits t = k.traits();
-        if (t.scale() >= 0) {
-            lv.data.setS16(base + Obj.SCALE, t.scale());   // move.w #n,6(a0)
+        if (t.scale >= 0) {
+            lv.data.setS16(base + Obj.SCALE, t.scale);   // move.w #n,6(a0)
         }
 
         // worry is counted down but its top bit kept, so a thing stays awake a
@@ -426,30 +531,27 @@ public final class Enemy {
         int third = lv.data.s16(base + Obj.THIRD_TIMER);
         if (sees) {
             if (third <= 0) {
-                if (t.holdsGround()) {
-                    standAndFire(k, base, frames, zone, inTop, px, pz, py,
-                                 playerZone, playerInTop);
+                if (t.holdsGround) {
+                    standAndFire(k, base, frames, zone, inTop, px, pz);
                 } else {
-                    attack(k, base, frames, zone, inTop, px, pz, py, sinval,
-                           cosval);
+                    attack(k, base, frames, zone, inTop, px, pz, sinval, cosval);
                 }
                 return;
             }
             third = (short) (third - frames);
-            // bge .waitandsee / move.w #0,ThirdTimer(a0): the later files
-            // clamp the wait at nought, so a burst always starts from the top
-            if (third < 0 && t != Traits.NONE) {
+            // held at nought, so that a burst always starts from the top
+            if (third < 0) {
                 third = 0;
             }
             lv.data.setS16(base + Obj.THIRD_TIMER, third);
         } else {
-            // .cantseeplayer: a fresh wait of between twenty and eighty-three
+            // .cantseeplayer: a fresh wait, twenty to eighty-three for most
             lv.data.setS16(base + Obj.THIRD_TIMER,
-                           ((rand.next() >>> 4) & 63) + 20);
+                           ((rand.next() >>> 4) & t.waitMask) + t.waitBase);
         }
-        lv.data.setS16(base + Obj.FOURTH_TIMER, t.attackWait());
+        lv.data.setS16(base + Obj.FOURTH_TIMER, t.attackWait);
 
-        prowl(k, base, frames, zone, inTop, px, pz, py, playerZone, playerInTop);
+        prowl(k, base, frames, zone, inTop, px, pz);
     }
 
     /**
@@ -460,12 +562,7 @@ public final class Enemy {
      */
     private void dying(Kind k, int base, int frames, int zone, boolean inTop) {
         if (k.falls()) {
-            // it drops until it meets the floor and then bursts, which is where
-            // ExplodeIntoBits would go; without that it simply lies there
-            int floorAt = floorOf(zone, inTop) - k.standOff();
-            int h = lv.data.s16(base + Obj.HEIGHT) + frames * FALL_SPEED;
-            lv.data.setS16(base + Obj.HEIGHT, (short) Math.min(h, floorAt));
-            lv.data.setS16(base + Obj.GRAPHIC_ROOM, lv.data.s16(base + Obj.ZONE));
+            dropDead(base, frames, floorOf(zone, inTop) - k.deadOff());
             return;
         }
         if (k.dying().length == 0) {
@@ -485,10 +582,145 @@ public final class Enemy {
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, lv.data.s16(base + Obj.ZONE));
     }
 
+    /** The frames a dead flyer falls through, and the one it lies in. */
+    private static final int FALLING = 18, FALLEN = 19, SPLASHED = 20;
+    /** {@code move.w #20,ThirdTimer(a0)}: ticks to a falling frame. */
+    private static final int FALL_FRAME = 20;
+
+    /**
+     * A dead flyer: it drops to the floor and comes apart there.
+     *
+     * {@code FourthTimer} adds up how far it fell, and the further the more
+     * pieces it makes.
+     */
+    private void dropDead(int base, int frames, int lying) {
+        int height = lv.data.s16(base + Obj.HEIGHT);
+        if (lying > height) {
+            int by = frames * FALL_SPEED;
+            lv.data.setS16(base + Obj.HEIGHT, (short) (height + by));
+            lv.data.setS16(base + Obj.FOURTH_TIMER,
+                           (short) (lv.data.s16(base + Obj.FOURTH_TIMER) + by));
+            int third = lv.data.s16(base + Obj.THIRD_TIMER) - frames;
+            if (third < 0) {
+                third = FALL_FRAME;
+                int frame = lv.data.s16(base + Obj.FRAME);
+                if (frame < FALLEN) {
+                    lv.data.setS16(base + Obj.FRAME, frame + 1);
+                }
+            }
+            lv.data.setS16(base + Obj.THIRD_TIMER, third);
+            return;
+        }
+        lv.data.setS16(base + Obj.HEIGHT, lying);
+        if (lv.data.s16(base + Obj.FRAME) != SPLASHED) {
+            if (bullets != null && sine != null) {
+                bullets.explodeIntoBits(base,
+                        (lv.data.s16(base + Obj.FOURTH_TIMER) >> 4) + 1, rand, sine);
+            }
+            lv.data.setS16(base + Obj.FRAME, SPLASHED);
+        }
+    }
+
+    /** {@code move.l #%1111111111111111111,CollideFlags}. */
+    private static final int ANYTHING = 0b1111111111111111111;
+
+    /**
+     * {@code CheckTeleport}: a thing standing on a teleporter goes through it,
+     * unless something stands at the other end.
+     *
+     * @return whether it went, its zone and place already changed
+     */
+    private boolean teleport(Kind k, int base, int top) {
+        ab3d.data.Zone from = lv.zone(lv.data.s16(base + Obj.ZONE));
+        if (from.teleportZone < 0 || from.teleportZone >= lv.zones.length) {
+            return false;
+        }
+        int drop = lv.zone(from.teleportZone).floorHeight - from.floorHeight;
+        int pt = lv.data.s16(base + Obj.POINT);
+        // from far off, so that nothing counts as being walked away from
+        if (collision != null && collision.blocked(pt, k.type(),
+                lv.data.u8(base + Obj.IN_TOP) != 0, top + drop, k.thingHeight(),
+                from.teleportX + 16000, from.teleportZ, from.teleportX,
+                from.teleportZ, ANYTHING)) {
+            return false;
+        }
+        lv.objectPointX[pt] = from.teleportX;
+        lv.objectPointZ[pt] = from.teleportZ;
+        lv.data.setS16(base + Obj.ZONE, from.teleportZone);
+        lv.data.setS16(base + Obj.HEIGHT,
+                       (short) (lv.data.s16(base + Obj.HEIGHT) + (drop >> 7)));
+        teleported++;
+        return true;
+    }
+
+    /** Things that went through a teleporter, for checking. */
+    public int teleported;
+
+    /** {@code jsr MoveObject}, with what each file sets before it. */
+    private void move(Kind k, int base, int zone, boolean inTop, int oldX, int oldZ,
+                      int newX, int newZ, int top) {
+        boolean flies = k.traits().flies;
+        int step = flies ? 0 : k == BIG_RED ? 2 * STEP_UP : STEP_UP;
+        mover.enterStorey(inTop);
+        mover.move(zone, oldX, oldZ, newX, newZ, top, top, k.extLen(), k.thingHeight(),
+                   step, flies ? ANY_DROP : step, WALL_FLAGS,
+                   flies || k == BIG_RED ? 2 * AWAY_FROM_WALL : AWAY_FROM_WALL);
+        int pt = lv.data.s16(base + Obj.POINT);
+        lv.objectPointX[pt] = mover.x;
+        lv.objectPointZ[pt] = mover.z;
+        lv.data.setS16(base + Obj.ZONE, mover.zone);
+        lv.data.setU8(base + Obj.IN_TOP, mover.stoodInTop ? 0xff : 0);
+    }
+
+    /** Takes its light from the room, and its height from the floor or its wings. */
+    private void stand(Kind k, int base) {
+        int zone = lv.data.s16(base + Obj.ZONE);
+        boolean inTop = lv.data.u8(base + Obj.IN_TOP) != 0;
+        if (lights != null) {
+            lv.data.setS16(base + Obj.BRIGHT, lights.of(zone, inTop));
+        }
+        if (k.traits().flies) {
+            hover(base, zone, inTop);
+        } else {
+            settle(base, zone, inTop, k.standOff());
+        }
+    }
+
+    /** {@code 48*256}: how near a flyer's middle comes to the floor or the roof. */
+    private static final int WINGS = 48 * 256;
+
+    /** {@code objyvel}: up or down a little, and back at the floor and the roof. */
+    private void hover(int base, int zone, boolean inTop) {
+        if (zone < 0 || zone >= lv.zones.length) {
+            return;
+        }
+        ab3d.data.Zone room = lv.zone(zone);
+        int floor = inTop ? room.upperFloorHeight : room.floorHeight;
+        int roof = inTop ? room.upperRoofHeight : room.roofHeight;
+        int climb = lv.data.s16(base + Obj.OBJ_YVEL);
+        int top = ((short) (lv.data.s16(base + Obj.HEIGHT) + climb) << 7) - WINGS;
+        if (top + 2 * WINGS >= floor) {
+            top = floor - 2 * WINGS;
+            climb = -climb;
+        }
+        if (top <= roof) {
+            top = roof;
+            climb = -climb;
+        }
+        lv.data.setS16(base + Obj.OBJ_YVEL, climb);
+        lv.data.setS16(base + Obj.HEIGHT, (short) ((top + WINGS) >> 7));
+    }
+
+    /** Looks for the player, and remembers whether it found them. */
+    private boolean look(int base) {
+        boolean sees = alien.canItBeSeen(alien.spotOf(base), player);
+        lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
+        return sees;
+    }
+
     /** {@code .waitandsee} onward: walk, take what has been done, and look. */
     private void prowl(Kind k, int base, int frames, int zone, boolean inTop,
-                       int px, int pz, int py, int playerZone,
-                       boolean playerInTop) {
+                       int px, int pz) {
         int pt = lv.data.s16(base + Obj.POINT);
         if (pt < 0 || pt >= lv.objectPointX.length) {
             return;
@@ -498,6 +730,10 @@ public final class Enemy {
         int facing = lv.data.s16(base + Obj.FACING) & 8190;
 
         drawAs(k, base, alien.viewpointToDraw(oldX, oldZ, facing, px, pz));
+        if (k.turns()) {
+            facing = (facing + lv.data.s16(base + Obj.TURN_SPEED)) & 8190;
+            lv.data.setS16(base + Obj.FACING, facing);
+        }
 
         // muls TempFrames,d2: a step is its top speed times the frames elapsed
         int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
@@ -508,28 +744,21 @@ public final class Enemy {
         // move.l #n,CollideFlags / jsr Collision / tst.b hitwall / beq .canmove:
         // bumping into something is the same as a wall -- stay, and choose a
         // new direction
-        if (collision != null && collision.blocked(pt, k.type(), inTop, top,
+        if (teleport(k, base, top)) {
+            zone = lv.data.s16(base + Obj.ZONE);
+        } else if (collision != null && collision.blocked(pt, k.type(), inTop, top,
                 k.thingHeight(), oldX, oldZ, nx, nz, prowlMask(k))) {
             lv.data.setS16(base + Obj.OBJ_TIMER, -1);
             bumped++;
         } else {
-            // move.b ObjInTop(a0),StoodInTop, and back again after the move
-            mover.enterStorey(inTop);
-            mover.move(zone, oldX, oldZ, nx, nz, top, top, k.extLen(),
-                       k.thingHeight(), STEP_UP, STEP_DOWN, WALL_FLAGS,
-                       AWAY_FROM_WALL);
-            lv.objectPointX[pt] = mover.x;
-            lv.objectPointZ[pt] = mover.z;
-            lv.data.setS16(base + Obj.ZONE, mover.zone);
-            lv.data.setU8(base + Obj.IN_TOP, mover.stoodInTop ? 0xff : 0);
-            inTop = mover.stoodInTop;
+            move(k, base, zone, inTop, oldX, oldZ, nx, nz, top);
             zone = mover.zone;
             if (mover.hitWall) {
                 lv.data.setS16(base + Obj.OBJ_TIMER, -1);
             }
         }
         prowled++;
-        settle(base, zone, inTop, k.standOff());
+        stand(k, base);
 
         if (takeDamage(k, base, zone)) {
             return;                                 // .noexplode, then rts
@@ -538,24 +767,22 @@ public final class Enemy {
         // .keepsamedir: the walk timer, and a new direction when it runs out
         int timer = (short) (lv.data.s16(base + Obj.OBJ_TIMER) - frames);
         if (timer < 0) {
-            int want;
             if (k.turns()) {
-                // GetRand / lsr #4 / and #255 / sub #128 / add d0,d0: a turn of
-                // up to a quarter either way, not a fresh angle
-                int turn = (((rand.next() >>> 4) & 255) - 128) * 2;
-                want = (short) (lv.data.s16(base + Obj.FACING) + turn) & 8190;
+                // a turn to keep making, and a climb or a dive to keep to
+                lv.data.setS16(base + Obj.TURN_SPEED,
+                               (((rand.next() >>> 4) & 255) - 128) * 2);
+                lv.data.setS16(base + Obj.OBJ_YVEL, ((rand.next() >>> 4) & 7) - 3
+                        - ((rand.next() >>> 5) & 1));
             } else {
-                want = rand.next() & 8190;
+                lv.data.setS16(base + Obj.FACING, rand.next() & 8190);
             }
-            lv.data.setS16(base + Obj.FACING, want);
-            lv.data.setS16(base + Obj.OBJ_TIMER, k.traits().walkTime());
+            lv.data.setS16(base + Obj.OBJ_TIMER, k.traits().walkTime);
         } else {
             lv.data.setS16(base + Obj.OBJ_TIMER, timer);
         }
 
-        boolean sees = alien.canItBeSeen(zone, playerZone, inTop, playerInTop);
-        lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
-        if (sees) {
+        hiss(base, frames, k.traits().flies ? Sound.HISS : 0, 100);
+        if (look(base)) {
             sawPlayer++;
         }
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
@@ -573,7 +800,7 @@ public final class Enemy {
      * again.
      */
     private void attack(Kind k, int base, int frames, int zone, boolean inTop,
-                        int px, int pz, int py, int sinval, int cosval) {
+                        int px, int pz, int sinval, int cosval) {
         int pt = lv.data.s16(base + Obj.POINT);
         if (pt < 0 || pt >= lv.objectPointX.length) {
             return;
@@ -582,8 +809,13 @@ public final class Enemy {
         int oldZ = lv.objectPointZ[pt];
         charged++;
 
-        drawAs(k, base, alien.viewpointToDraw(
-                oldX, oldZ, lv.data.s16(base + Obj.FACING) & 8190, px, pz));
+        int side = alien.viewpointToDraw(
+                oldX, oldZ, lv.data.s16(base + Obj.FACING) & 8190, px, pz);
+        if (k.traits().staticAttack) {
+            lv.data.setS32(base + Obj.SLOT, (k.slot() << 16) | side << 2);
+        } else {
+            drawAs(k, base, side);
+        }
 
         int aimX = px, aimZ = pz;
         if (k.circles()) {
@@ -598,7 +830,11 @@ public final class Enemy {
         int top = topOf(k, base);
         boolean there = a.gotThere();
         boolean stay = false;
-        if (collision != null && k == NASTY) {
+        if (k == NASTY && teleport(k, base, top)) {
+            stay = true;
+            there = false;
+            zone = lv.data.s16(base + Obj.ZONE);
+        } else if (collision != null && k == NASTY) {
             // move.l #%100000,CollideFlags: the player first, and touching them
             // is arriving -- st GotThere, and it bites from where it stands
             if (collision.blocked(pt, k.type(), inTop, top, k.thingHeight(),
@@ -613,19 +849,11 @@ public final class Enemy {
             }
         }
         if (!stay) {
-            mover.enterStorey(inTop);
-            mover.move(zone, oldX, oldZ, a.x(), a.z(), top, top, k.extLen(),
-                       k.thingHeight(), STEP_UP, STEP_DOWN, WALL_FLAGS,
-                       AWAY_FROM_WALL);
-            lv.objectPointX[pt] = mover.x;
-            lv.objectPointZ[pt] = mover.z;
-            lv.data.setS16(base + Obj.ZONE, mover.zone);
-            lv.data.setU8(base + Obj.IN_TOP, mover.stoodInTop ? 0xff : 0);
-            inTop = mover.stoodInTop;
+            move(k, base, zone, inTop, oldX, oldZ, a.x(), a.z(), top);
             zone = mover.zone;
+            lv.data.setS16(base + Obj.FACING, a.facing());   // move.w AngRet,Facing
         }
-        lv.data.setS16(base + Obj.FACING, a.facing());   // move.w AngRet,Facing
-        settle(base, zone, inTop, k.standOff());
+        stand(k, base);
 
         int wait = lv.data.s16(base + Obj.FOURTH_TIMER);
         if (k.bite() != 0 && there) {
@@ -638,7 +866,11 @@ public final class Enemy {
                 lv.data.setS16(base + Obj.FOURTH_TIMER, (short) (wait - frames));
             }
         } else if (k.shoot() != 0) {
-            lv.data.setS16(base + Obj.FOURTH_TIMER, (short) (wait - frames));
+            wait = (short) (wait - frames);
+            lv.data.setS16(base + Obj.FOURTH_TIMER, wait);
+            if (wait <= 0) {
+                lv.data.setS16(base + Obj.THIRD_TIMER, GIVE_UP);
+            }
         }
 
         if (takeDamage(k, base, zone)) {
@@ -646,8 +878,16 @@ public final class Enemy {
         }
 
         if (k.shoot() != 0 && lv.data.s16(base + Obj.FOURTH_TIMER) <= SHOOT_AT) {
+            lv.data.setS16(base + Obj.THIRD_TIMER,
+                           (rand.next() & k.traits().coolMask) + k.traits().coolBase);
             shootAt(k, base, a.dist());
         }
+        if (k == NASTY) {
+            hiss(base, frames, 0, 800);
+        } else {
+            hiss(base, frames, Sound.HISS, 100);
+        }
+        look(base);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
     }
 
@@ -673,12 +913,8 @@ public final class Enemy {
      * the zone it had.
      */
     private void standAndFire(Kind k, int base, int frames, int zone,
-                              boolean inTop, int px, int pz, int py,
-                              int playerZone, boolean playerInTop) {
+                              boolean inTop, int px, int pz) {
         Traits t = k.traits();
-        lastPlayerX = px;
-        lastPlayerZ = pz;
-        lastPlayerY = py;
         // sub.w d0,FourthTimer(a0) / bgt.s .oktoshoot / move.w #50,ThirdTimer
         int wait = (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
         lv.data.setS16(base + Obj.FOURTH_TIMER, wait);
@@ -698,8 +934,12 @@ public final class Enemy {
         int side = alien.viewpointToDraw(x, z,
                 lv.data.s16(base + Obj.FACING) & 8190, px, pz);
         int frame = side << 2;
-        if (frame == 0 && t.frontFrame() >= 0) {
-            frame = t.frontFrame();
+        if (t.walkBase >= 0) {
+            frame = t.walkBase;
+        } else if (frame == 0 && t.frontFrame >= 0) {
+            frame = t.frontFrame;
+        } else if (t.walksInAttack) {
+            frame += walkFrame();
         }
         lv.data.setS32(base + Obj.SLOT, (k.slot() << 16) | frame);
 
@@ -707,84 +947,61 @@ public final class Enemy {
         AlienControl.Approach a = alien.headTowardsAng(x, z, px, pz, speed,
                                                        k.range());
         lv.data.setS16(base + Obj.FACING, a.facing());  // move.w AngRet,Facing
-        settle(base, zone, inTop, k.standOff());
+        stand(k, base);
 
         if (takeDamage(k, base, zone)) {
             return;
         }
 
         if (lv.data.s16(base + Obj.FOURTH_TIMER) < FIRE_BELOW) {
-            lv.data.setS16(base + Obj.FOURTH_TIMER, FIRE_GAP);
+            if (t.burst > 0 || t.spawnsEye) {
+                lv.data.setS16(base + Obj.FOURTH_TIMER, FIRE_GAP);
+            }
             int third;
-            if (t.spawnsEye()) {
-                third = (rand.next() & t.coolMask()) + t.coolBase();
+            if (t.burst == 0) {
+                third = (rand.next() & t.coolMask) + t.coolBase;
             } else {
                 // sub.w #1,d0 / cmp.w #-3,d0 / bge.s .noreset
                 third = lv.data.s16(base + Obj.THIRD_TIMER) - 1;
-                if (third < -(t.burst() - 1)) {
-                    third = ((rand.next() >>> t.coolShift()) & t.coolMask())
-                            + t.coolBase();
+                if (third < -(t.burst - 1)) {
+                    third = ((rand.next() >>> t.coolShift) & t.coolMask)
+                            + t.coolBase;
                 }
             }
             lv.data.setS16(base + Obj.THIRD_TIMER, third);
-            lv.data.setS32(base + Obj.SLOT, (k.slot() << 16) | t.fireFrame());
-            if (t.spawnsEye()) {
+            if (t.fireFrame >= 0) {
+                lv.data.setS16(base + Obj.FRAME, t.fireFrame);
+            }
+            if (t.spawnsEye) {
                 spawnEye(base);
             } else {
-                lv.data.setS16(base + Obj.BRIGHT, -100);   // move.w #-100,2(a0)
-                shots++;
-                fire(k, base);
+                shootAt(k, base, a.dist());
             }
         }
 
         // .cantshoot: a hiss now and then, three hundred frames or more apart
-        hiss(base, frames, Sound.HISS);
-
-        boolean sees = alien.canItBeSeen(zone, playerZone, inTop, playerInTop);
-        lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
+        hiss(base, frames, Sound.HISS, 100);
+        look(base);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
     }
 
     /**
      * {@code sub.w d0,SecTimer(a0) / bge.s .nohiss}: the noise a thing makes
      * to itself, then a wait of three hundred to five hundred and fifty-five.
+     *
+     * @param sample which, or nought for one of the two howls
      */
-    private void hiss(int base, int frames, int sample) {
+    private void hiss(int base, int frames, int sample, int volume) {
         int sec = (short) (lv.data.s16(base + Obj.SEC_TIMER) - frames);
         if (sec >= 0) {
             lv.data.setS16(base + Obj.SEC_TIMER, sec);
             return;
         }
-        sound.play(sample, 0, 0, 100, lv.data.u8(base + 1), false);
+        if (sample == 0) {
+            sample = Sound.HOWL1 + ((rand.next() >>> 6) & 1);
+        }
+        sound.play(sample, 0, 0, volume, lv.data.u8(base + 1), false);
         lv.data.setS16(base + Obj.SEC_TIMER, ((rand.next() >>> 6) & 255) + 300);
-    }
-
-    /**
-     * {@code jsr FireAtPlayer1}, with what the caller loaded into
-     * {@code SHOTTYPE}, {@code SHOTPOWER}, {@code SHOTSPEED},
-     * {@code SHOTSHIFT}, {@code SHOTOFFMULT} and {@code SHOTYOFF}.
-     *
-     * {@code move.w #9,Samplenum} before the call: the later files fire with
-     * the baddie gun, which {@code FireAtPlayer1} plays at a hundred.
-     */
-    private void fire(Kind k, int base) {
-        sound.play(Sound.BADDIE_GUN, 0, 0, 100, lv.data.u8(base + 1), false);
-        if (bullets == null || guns == null) {
-            unported++;
-            return;
-        }
-        int pt = lv.data.s16(base + Obj.POINT);
-        if (pt < 0 || pt >= lv.objectPointX.length) {
-            return;
-        }
-        Traits t = k.traits();
-        bullets.fireEnemy(guns, k.shotType(), k.shoot(), k.shotSpeed(),
-                          k.shotShift(), t.shotOffMult(),
-                          lv.objectPointX[pt], lv.objectPointZ[pt],
-                          (lv.data.s16(base + Obj.HEIGHT) << 7) + t.shotYOff(),
-                          lv.data.s16(base + Obj.ZONE),
-                          lv.data.u8(base + Obj.IN_TOP) != 0,
-                          lastPlayerX, lastPlayerZ, lastPlayerY);
     }
 
     /**
@@ -836,45 +1053,39 @@ public final class Enemy {
     public int eyesSown;
 
     /**
-     * The marine's shot: a roll against the squared distance.
+     * One shot, or one blast of pellets.
      *
-     * The same shape as the player's own {@code FIREBULLETS} -- a random number
-     * under fifteen bits, shifted up two, against the squared distance shifted
-     * down six -- so the further away it stands the more often it misses. On a
-     * miss the original fires a visible tracer instead; either way the cooldown
-     * that follows is the same.
+     * A shot that flies goes into the pool and is aimed ahead of the player. The
+     * rest are rolled for like the player's own -- a random number against the
+     * squared distance, so the further away it stands the more often it misses --
+     * and one that misses bursts on the wall behind the player.
      */
     private void shootAt(Kind k, int base, int dist) {
-        lv.data.setS16(base + Obj.THIRD_TIMER, (rand.next() & 255) + 50);
-        lv.data.setS16(base + Obj.BRIGHT, -100);    // move.w #-100,2(a0)
+        Traits t = k.traits();
+        lv.data.setS16(base + Obj.BRIGHT, t.fireLight);
         shots++;
-        // move.w #3,Samplenum / move.w #200,Noisevol
-        sound.play(Sound.ENEMY_SHOT, 0, 0, 200, 2, false);
+        sound.play(t.fireSound, 0, 0, k.projectile() ? 100 : 200,
+                   lv.data.u8(base + 1), false);
         if (k.projectile()) {
-            // jsr FireAtPlayer1: a bullet into NastyShotData, aimed ahead of
-            // where the player is. SHOTTYPE names the gun record it takes its
-            // gravity and flags from, SHOTPOWER what it does on arrival.
             if (bullets == null || guns == null) {
                 unported++;
                 return;
             }
-            int pt = lv.data.s16(base + Obj.POINT);
-            if (pt < 0 || pt >= lv.objectPointX.length) {
-                return;
-            }
+            AlienControl.Spot from = alien.spotOf(base);
             bullets.fireEnemy(guns, k.shotType(), k.shoot(), k.shotSpeed(),
-                              k.shotShift(), 0, lv.objectPointX[pt],
-                              lv.objectPointZ[pt],
-                              lv.data.s16(base + Obj.HEIGHT) << 7,
-                              lv.data.s16(base + Obj.ZONE),
-                              lv.data.u8(base + Obj.IN_TOP) != 0,
-                              lastPlayerX, lastPlayerZ, lastPlayerY);
+                              k.shotShift(), t.shotOffMult, from.x(), from.z(),
+                              (from.height() << 7) + t.shotYOff, from.zone(),
+                              from.inTop(), player.x(), player.z(),
+                              bullets.playerAimHeight());
             return;
         }
         long needed = ((long) dist * dist) >> 6;
-        long rolled = (rand.next() & 0x7fff) << 2;
-        if (rolled > needed) {
-            playerDamage += k.shoot();              // add.b #4,damagetaken(a1)
+        for (int i = 0; i < t.pellets; i++) {
+            if ((rand.next() & 0x7fff) << 2 > needed) {
+                playerDamage += k.shoot();
+            } else if (bullets != null) {
+                bullets.missPlayer(base, player.x(), player.z(), playerY);
+            }
         }
     }
 
@@ -886,7 +1097,7 @@ public final class Enemy {
      * is a single write.
      */
     private void drawAs(Kind k, int base, int side) {
-        int base4 = k.traits().walkBase();
+        int base4 = k.traits().walkBase;
         // move.l alframe,d0 / add.l #$F0012,d0: the eyeball has no sides, only
         // the walk cycle added to frame eighteen
         int frame = base4 >= 0 ? base4 + walkFrame() : (side << 2) + walkFrame();
@@ -905,12 +1116,12 @@ public final class Enemy {
         }
         Traits t = k.traits();
         int hurt = raw;
-        if (t.armour() > 0) {
+        if (t.armour > 0) {
             // asr.b #2,d2: a signed byte shift, so a hit of a hundred and
             // twenty-eight or more would come out negative -- no gun does that
-            hurt = ((byte) raw) >> t.armour();
+            hurt = ((byte) raw) >> t.armour;
             if (hurt == 0) {
-                if (!t.armourFloor()) {
+                if (!t.armourFloor) {
                     // beq .noscream, and damagetaken is not cleared: hits too
                     // small to count add up until together they do
                     return false;
@@ -918,19 +1129,13 @@ public final class Enemy {
                 hurt = 1;                           // moveq #1,d2
             }
         }
-        int lives = lv.data.u8(base + Obj.NUM_LIVES) - hurt;
-        if (t != Traits.NONE) {
-            lives = (byte) lives;                   // sub.b d2,numlives / bgt
-        }
+        int lives = (byte) (lv.data.u8(base + Obj.NUM_LIVES) - hurt);
         if (lives > 0) {
             // clr.b damagetaken(a0) is on this path alone. What is dying keeps
             // the byte, and nothing reads it again -- the dying frames never ask.
             lv.data.setU8(base + Obj.DAMAGE_TAKEN, 0);
             lv.data.setU8(base + Obj.NUM_LIVES, lives);
-            if (t != Traits.NONE) {
-                // .notdeadyet: the later files cry out at every hit
-                sound.play(t.scream(), 0, 0, 200, 1, false);
-            }
+            sound.play(t.scream, 0, 0, 200, 1, false);
             return false;
         }
 
@@ -940,11 +1145,13 @@ public final class Enemy {
         // leaves a body, anything harder than that comes apart. The tree, the
         // eyeball and the big red thing have the test commented out and always
         // come apart.
-        boolean explode = t.death() != Death.BODY || hurt > 1;
+        // A flyer comes apart in the air only if hit hard enough; else it falls.
+        boolean explode = k.falls() ? hurt > t.goneAt
+                                    : t.death != Death.BODY || hurt > 1;
         // move.w #14,Samplenum / move.w #400,Noisevol when it comes apart --
         // three hundred for the worm -- and its own scream when it merely dies
         int boom = k == WORM ? 300 : 400;
-        sound.play(explode ? Sound.SPLAT_POP : t.scream(),
+        sound.play(explode ? Sound.SPLAT_POP : t.scream,
                    0, 0, explode ? boom : 200, 1, false);
         if (explode && bullets != null && sine != null) {
             int pt = lv.data.s16(base + Obj.POINT);
@@ -952,15 +1159,11 @@ public final class Enemy {
                 // asr.w #2,d2 / tst.w d2 / bgt .ko / moveq #1,d2: a quarter of
                 // the damage in pieces, and never fewer than one -- or the fixed
                 // count the later files write instead, move.w #7,d2
-                int pieces = t.pieces() >= 0 ? t.pieces() : Math.max(1, hurt >> 2);
-                bullets.explodeIntoBits(zone,
-                        lv.data.u8(base + Obj.IN_TOP) != 0,
-                        lv.objectPointX[pt], lv.objectPointZ[pt],
-                        lv.data.s16(base + Obj.HEIGHT) << 7,
-                        pieces, rand, sine);
+                int pieces = t.pieces >= 0 ? t.pieces : Math.max(1, hurt >> 2);
+                bullets.explodeIntoBits(base, k.falls() ? 9 : pieces, rand, sine);
             }
         }
-        switch (t.death()) {
+        switch (t.death) {
             case KEY -> {
                 becomeKey(base);
                 return true;
@@ -977,12 +1180,21 @@ public final class Enemy {
         // which is how this game removes a thing. The worm's file compares
         // against eighty after its armour has quartered the hit, which nothing
         // reaches: a worm always leaves its body.
-        if (hurt >= t.goneAt()) {
+        if (k.falls() ? explode : hurt >= t.goneAt) {
             lv.data.setS16(base + Obj.ZONE, -1);
             lv.data.setS16(base + Obj.GRAPHIC_ROOM, -1);
             return true;
         }
-        // .noexplode: twenty-five frames of dying to play out
+        if (k.falls()) {
+            lv.data.setS16(base + Obj.FRAME, FALLING);
+            lv.data.setS16(base + Obj.THIRD_TIMER, 30);
+            lv.data.setS16(base + Obj.FOURTH_TIMER, 0);
+            return true;
+        }
+        if (explode && k != NASTY) {
+            sound.play(t.scream, 0, 0, 200, 1, false);
+        }
+        // .noexplode: twenty-five ticks of dying to play out
         lv.data.setS16(base + Obj.THIRD_TIMER, 25);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
         return true;

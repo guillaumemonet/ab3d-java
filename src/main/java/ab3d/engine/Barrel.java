@@ -52,7 +52,7 @@ public final class Barrel {
     }
 
     /** One frame of one barrel. */
-    public void update(int base, int playerZone, boolean playerInTop) {
+    public void update(int base, AlienControl.Spot player) {
         lv.data.setU8(base + Obj.WORRY, 0);          // clr.b worry(a0)
         int zone = lv.data.s16(base + Obj.ZONE);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
@@ -90,8 +90,7 @@ public final class Barrel {
                 lv.data.setU8(base + Obj.NUM_LIVES, 0);
                 int pt = lv.data.s16(base + Obj.POINT);
                 if (pt >= 0 && pt < lv.objectPointX.length && bullets != null) {
-                    bullets.blastAt(zone, inTop, lv.objectPointX[pt],
-                                    lv.objectPointZ[pt], FORCE);
+                    bullets.blastAt(alien.spotOf(base), FORCE);
                     blasted++;
                 }
                 sound.play(Sound.BOOM, 0, 0, 300, 3, false);
@@ -106,7 +105,7 @@ public final class Barrel {
         }
 
         // the sight bit, which is what lets the player shoot it
-        boolean sees = alien.canItBeSeen(zone, playerZone, inTop, playerInTop);
+        boolean sees = alien.canItBeSeen(alien.spotOf(base), player);
         lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
     }
 }

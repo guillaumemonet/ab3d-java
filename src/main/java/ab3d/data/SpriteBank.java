@@ -51,6 +51,21 @@ public final class SpriteBank {
         "newmarine",     // 17 shares the marine sheet
     };
 
+    /**
+     * Slot to the name of its colours, the last of the four addresses the
+     * {@code Objects} table gives each one.
+     *
+     * Three slots show another's pictures in colours of their own: the explosion
+     * is the plasma ball in yellow and red, and the two later marines are the
+     * first one with different lights on.
+     */
+    public static final String[] PALETTES = SHEETS.clone();
+    static {
+        PALETTES[8] = "explosion";
+        PALETTES[16] = "toughmutant";
+        PALETTES[17] = "flamemutant";
+    }
+
     /** Slot to the label of its frame table in the assembly. */
     private static final String[] FRAME_LABELS = {
         "ALIEN", "PICKUPS", "BIGBULLET", "UGLYMONSTER", "FLYINGMONSTER", "KEYS",
@@ -68,7 +83,7 @@ public final class SpriteBank {
         Map<String, List<Frame>> tables = parseFrameTables(game);
         for (int i = 0; i < SHEETS.length; i++) {
             try {
-                sheets[i] = SpriteSheet.load(game, SHEETS[i]);
+                sheets[i] = SpriteSheet.load(game, SHEETS[i], PALETTES[i]);
             } catch (IOException e) {
                 sheets[i] = null;        // a sheet the repository does not carry
             }

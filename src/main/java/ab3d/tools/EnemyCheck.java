@@ -150,9 +150,9 @@ public final class EnemyCheck {
         // and the later files' armour: asr.b #2 on what got through, with or
         // without a floor of one -- the worm, the tree and the big red thing
         Enemy.Kind kind = Enemy.kindOf(lv.data.u8(base + Obj.TYPE));
-        if (kind != null && kind.traits().armour() > 0) {
-            int through = damage >> kind.traits().armour();
-            damage = through > 0 ? through : kind.traits().armourFloor() ? 1 : 0;
+        if (kind != null && kind.traits().armour > 0) {
+            int through = damage >> kind.traits().armour;
+            damage = through > 0 ? through : kind.traits().armourFloor ? 1 : 0;
         }
         int expect = Math.max(0, lives - hitsHere * damage);
         System.out.printf("           shot one with %3d lives: %2d shots, %2d aimed "

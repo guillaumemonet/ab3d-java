@@ -50,12 +50,34 @@ public final class Shell {
     }
 
     /** What {@code READMAINMENU} does with each option of the first screen. */
-    public enum Action { NONE, TWO_PLAYER, PLAY, CONTROLS, CREDITS, PASSWORD }
+    public enum Action { NONE, TWO_PLAYER, PLAY, CONTROLS, CREDITS, PASSWORD, GRAPHICS }
 
     /** {@code PASSWORDLINE}, and the column the letters start at. */
     private static final int PASSWORD_ROW = 23, PASSWORD_COL = 12;
     /** {@code CURRENTLEVELLINE}. */
     private static final int LEVEL_ROW = 11;
+
+    /**
+     * The one line the original does not have: which of the two pictures to draw,
+     * its own or the finer one. It is the sixth option, below the password.
+     */
+    private static final int GRAPHICS_ROW = 26, GRAPHICS_OPTION = 5;
+
+    /** Whether the finer picture is chosen. */
+    private boolean extended = true;
+
+    public boolean extended() {
+        return extended;
+    }
+
+    public void setExtended(boolean finer) {
+        extended = finer;
+        String text = finer ? "GRAPHICS : EXTENDED" : "GRAPHICS : ORIGINAL";
+        int left = (MenuData.COLUMNS - text.length()) / 2;
+        menu.screens.get(MenuData.ONE_PLAYER)
+            .setLine(GRAPHICS_ROW, " ".repeat(left) + text);
+        drawn = false;
+    }
 
     /** {@code move.w #63,FADEAMOUNT} and {@code addq.w #4,d0}. */
     private static final int FADE_STEP = 4, FADE_FULL = 256;
@@ -110,6 +132,9 @@ public final class Shell {
         this.levels = LevelNames.load(game);
         this.controls = Controls.load(game);
         setLevel(0);
+        menu.screens.get(MenuData.ONE_PLAYER).options()
+            .add(new MenuData.Option(10, GRAPHICS_ROW, 19));
+        setExtended(true);
         redraw();
     }
 
@@ -271,6 +296,7 @@ public final class Shell {
             case 2 -> Action.CONTROLS;
             case 3 -> Action.CREDITS;
             case 4 -> Action.PASSWORD;
+            case GRAPHICS_OPTION -> Action.GRAPHICS;
             default -> Action.PLAY;
         };
     }

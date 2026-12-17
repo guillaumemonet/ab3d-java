@@ -99,12 +99,22 @@ public final class Ab3dGame extends SimpleApplication
 
     /**
      * {@code -Dab3d.res=N}: how many times finer than the original's ninety-six
-     * by eighty the view is drawn. One is the original picture exactly. The
-     * window shows each of the original's pixels as a block of six, so six gives
-     * every pixel of the window its own.
+     * by eighty the view is drawn when the menu says EXTENDED. The window shows
+     * each of the original's pixels as a block of six, so six gives every pixel
+     * of the window its own. Given on the command line it also decides which of
+     * the two the game starts with: one is the original picture exactly.
      */
-    private static final int RESOLUTION =
-            Math.max(1, Math.min(12, Integer.getInteger("ab3d.res", 6)));
+    private static final Integer ASKED_RESOLUTION = Integer.getInteger("ab3d.res");
+    private static final int RESOLUTION = ASKED_RESOLUTION == null || ASKED_RESOLUTION < 2
+            ? 6 : Math.min(12, ASKED_RESOLUTION);
+
+    /**
+     * {@code -Dab3d.pace=N}: how many ticks of the screen, fifty to the second,
+     * one pass of the game takes. The original took as long as its picture took
+     * to draw, and was made to look right at that: three is about what it managed.
+     */
+    private static final int PASS_TICKS =
+            Math.max(1, Math.min(15, Integer.getInteger("ab3d.pace", 3)));
     /** How much finer the picture sent to the card is than the PAL screen. */
     private static final int FINE = (RESOLUTION + 1) / 2;
 
@@ -290,6 +300,8 @@ public final class Ab3dGame extends SimpleApplication
             shell = new Shell(game);
             endZones = ab3d.data.EndZones.load(game);
             controls = shell.controls;
+            shell.setExtended(ASKED_RESOLUTION == null
+                    ? ab3d.game.Setup.extendedGraphics() : ASKED_RESOLUTION > 1);
             shell.setLevel(levelName.charAt(levelName.length() - 1) - 'a');
             if (useTranscribed) {
                 frame = newEngine(game);
@@ -469,10 +481,24 @@ public final class Ab3dGame extends SimpleApplication
                     case PASSWORD -> shell.startPassword();
                     case CREDITS -> shell.show("CREDITMENU_TXT");
                     case CONTROLS -> shell.show("CONTROL_TXT");
+                    case GRAPHICS -> changeGraphics();
                     default -> { }
                 }
             }
             default -> { }
+        }
+    }
+
+    /** The menu's own line: the original's picture, or the finer one. */
+    private void changeGraphics() {
+        shell.setExtended(!shell.extended());
+        ab3d.game.Setup.saveExtendedGraphics(shell.extended());
+        if (frame != null) {
+            try {
+                frame.setResolution(shell.extended() ? RESOLUTION : 1);
+            } catch (java.io.IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
         }
     }
 
@@ -495,6 +521,7 @@ public final class Ab3dGame extends SimpleApplication
             level = next;
             levelName = name;
             player = new Player(level);
+            passTicks = 0;
             energy = Border.ENERGY_MAX;
             if (useTranscribed) {
                 frame = newEngine(game);
@@ -566,8 +593,9 @@ public final class Ab3dGame extends SimpleApplication
         if (useTranscribed && ticks > 0) {
             // PLR1CONTROL.s: fire is the key held, clicked is the frame it went down
             boolean fire = keys.down(controls.key(Controls.Action.FIRE));
-            boolean clicked = fire && !oldFire;
+            firePressed |= fire && !oldFire;
             oldFire = fire;
+            passTicks += ticks;
             frame.lookBehind = keys.down(controls.key(Controls.Action.LOOK_BEHIND));
             frame.updateSwitches(ticks, player.camera.x, player.camera.z, spaceTapped);
             if (TELL_DOOR && spaceTapped) {
@@ -575,20 +603,10 @@ public final class Ab3dGame extends SimpleApplication
             }
             frame.updateDoors(ticks, spaceTapped);
             frame.updateLifts(ticks, player.camera.zone, spaceTapped);
-            frame.updateObjects(player.camera.zone, player.camera.x,
-                                player.camera.z, player.camera.yoff,
-                                player.stoodInTop, ticks, player.camera.angle);
-            frame.armObjects(player.camera.zone);
-            // Player1Shot is the first thing objmoveanim does, but the aim it
-            // reads is worked out from the frame just drawn
-            frame.firePlayer(fire, clicked, ticks, player.camera.x, player.camera.z,
-                             player.camera.yoff, Player.EYE_HEIGHT,
-                             player.camera.angle, player.camera.zone,
-                             player.stoodInTop);
-            // move.w PLR1_energy,Energy, and the ammunition from the gun in hand
-            // USEPLR1 takes what the enemies did, then the medikits give back
             int wasEnergy = frame.objectHandler.energy;
-            frame.objectHandler.energy = frame.usePlayer(wasEnergy);
+            if (passTicks >= PASS_TICKS) {
+                pass(fire || firePressed);
+            }
             energy = frame.objectHandler.energy;
             if (TELL_HURT && energy != wasEnergy) {
                 System.err.printf("energie %d -> %d (%+d), %d morsures, "
@@ -615,6 +633,7 @@ public final class Ab3dGame extends SimpleApplication
         }
         if (useTranscribed) {
             double[] e = eye();
+            frame.part = Math.min(1, (passTicks + tickTime) / PASS_TICKS);
             frame.render(player.camera.zone, e[0], e[1], e[2], e[3]);
         } else {
             renderer.render(framebuffer, player.camera);
@@ -643,6 +662,28 @@ public final class Ab3dGame extends SimpleApplication
                 "%s  zone %3d   x %5d  z %5d   angle %4d   zones %d  sprites %d  [old]",
                 level.name, player.camera.zone, player.camera.x, player.camera.z,
                 player.camera.angle, renderer.lastVisitCount, renderer.lastSpriteCount));
+    }
+
+    /** Ticks since the last pass of the game, and whether fire went down in them. */
+    private int passTicks;
+    private boolean firePressed;
+
+    /** One pass of the original's main loop, over the ticks since the last one. */
+    private void pass(boolean fire) {
+        frame.startPass(passTicks);
+        frame.playerHeight = player.height;
+        // Player1Shot is the first thing objmoveanim does
+        frame.firePlayer(fire, firePressed, passTicks, player.camera.x,
+                         player.camera.z, player.camera.yoff, player.height,
+                         player.camera.angle, player.camera.zone, player.stoodInTop);
+        frame.updateObjects(player.camera.zone, player.camera.x, player.camera.z,
+                            player.camera.yoff, player.stoodInTop, passTicks,
+                            player.camera.angle);
+        frame.armObjects(player.camera.zone);
+        // USEPLR1 takes what the enemies did
+        frame.objectHandler.energy = frame.usePlayer(frame.objectHandler.energy);
+        passTicks = 0;
+        firePressed = false;
     }
 
     /**
@@ -687,7 +728,7 @@ public final class Ab3dGame extends SimpleApplication
     private Engine newEngine(GameData game) throws java.io.IOException {
         Engine e = new Engine(level, game);
         e.setSound(noise);
-        e.setResolution(RESOLUTION);
+        e.setResolution(shell.extended() ? RESOLUTION : 1);
         return e;
     }
 

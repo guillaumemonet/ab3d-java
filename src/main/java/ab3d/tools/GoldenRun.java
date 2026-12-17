@@ -94,7 +94,7 @@ public final class GoldenRun {
             f.lookBehind = t % 200 > 190;
             st.xwobble = t % 400 > 300 ? (t % 37 - 18) * 64 : 0;
 
-            ticksDue += 50f / 35f;
+            ticksDue += 3;                       // a pass of the game, as it is played
             int ticks = 0;
             while (ticksDue >= 1) {
                 ticksDue -= 1;
@@ -107,12 +107,13 @@ public final class GoldenRun {
             f.updateSwitches(ticks, p.camera.x, p.camera.z, space);
             f.updateDoors(ticks, space);
             f.updateLifts(ticks, p.camera.zone, space);
+            f.startPass(ticks);
+            f.playerHeight = p.height;
+            f.firePlayer(fire, fire, ticks, p.camera.x, p.camera.z, p.camera.yoff,
+                         p.height, p.camera.angle, p.camera.zone, p.stoodInTop);
             f.updateObjects(p.camera.zone, p.camera.x, p.camera.z, p.camera.yoff,
                             p.stoodInTop, ticks, p.camera.angle);
             f.armObjects(p.camera.zone);
-            f.firePlayer(fire, fire, ticks, p.camera.x, p.camera.z, p.camera.yoff,
-                         Player.EYE_HEIGHT, p.camera.angle, p.camera.zone,
-                         p.stoodInTop);
             energy = f.usePlayer(f.objectHandler.energy);
             if (energy == 0) {
                 deaths++;

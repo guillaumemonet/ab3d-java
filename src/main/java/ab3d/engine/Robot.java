@@ -73,6 +73,8 @@ public final class Robot {
     private final SineTable sine;
     private final Enemy.Rand rand;
     public Bullets bullets;
+    /** The rooms' light; the robot is drawn five brighter than its room. */
+    public Lights lights;
     public GunData guns;
     public Sound sound = Sound.SILENT;
 
@@ -178,8 +180,8 @@ public final class Robot {
 
         // move.b #1,17(a0) when it sees, and nothing when it does not: the
         // prowl never clears the flag, only the attack does
-        if (alien.canItBeSeen(zone, playerZone,
-                              lv.data.u8(base + Obj.IN_TOP) != 0, playerInTop)) {
+        if (alien.canItBeSeen(alien.spotOf(base), new AlienControl.Spot(
+                playerZone, playerInTop, px, pz, py >> 7))) {
             lv.data.setU8(base + Obj.FLAGS, Obj.SEES_PLAYER1);
         }
         lv.data.setS16(base + Obj.FACING, (facing + 2048) & 8190);
@@ -225,12 +227,12 @@ public final class Robot {
             }
             lv.data.setS16(base + Obj.THIRD_TIMER, third);
             lv.data.setS16(base + Obj.BRIGHT, -100);
-            fire(base, px, pz, py);
+            fire(base, px, pz);
         }
 
         // .cantshoot: move.b #0,17(a0), then look again
-        boolean sees = alien.canItBeSeen(zone, playerZone,
-                lv.data.u8(base + Obj.IN_TOP) != 0, playerInTop);
+        boolean sees = alien.canItBeSeen(alien.spotOf(base), new AlienControl.Spot(
+                playerZone, playerInTop, px, pz, py >> 7));
         lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
         lv.data.setS16(base + Obj.FACING, (facing + 2048) & 8190);
     }
@@ -280,6 +282,9 @@ public final class Robot {
         lv.data.setS16(base + Obj.ZONE, mover.zone);
         lv.data.setU8(base + Obj.IN_TOP, mover.stoodInTop ? 0xff : 0);
         int z = mover.zone;
+        if (lights != null) {
+            lv.data.setS16(base + Obj.BRIGHT, lights.of(z, mover.stoodInTop) - 5);
+        }
         if (z >= 0 && z < lv.zones.length) {
             int floor = mover.stoodInTop ? lv.zone(z).upperFloorHeight
                                          : lv.zone(z).floorHeight;
@@ -311,8 +316,7 @@ public final class Robot {
         sound.play(Sound.BOOM, 0, 0, 400, lv.data.u8(base + 1), false);
         int pt = lv.data.s16(base + Obj.POINT);
         if (bullets != null && pt >= 0 && pt < lv.objectPointX.length) {
-            bullets.blastAt(zone, lv.data.u8(base + Obj.IN_TOP) != 0,
-                            lv.objectPointX[pt], lv.objectPointZ[pt], blast);
+            bullets.blastAt(alien.spotOf(base), blast);
             blasts++;
         }
         Enemy.becomeKey(lv, base);
@@ -320,7 +324,7 @@ public final class Robot {
     }
 
     /** {@code jsr FireAtPlayer1} with a grenade: lobbed, and it bounces. */
-    private void fire(int base, int px, int pz, int py) {
+    private void fire(int base, int px, int pz) {
         shots++;
         sound.play(Sound.BADDIE_GUN, 0, 0, 100, lv.data.u8(base + 1), false);
         int pt = lv.data.s16(base + Obj.POINT);
@@ -332,6 +336,7 @@ public final class Robot {
                           lv.objectPointX[pt], lv.objectPointZ[pt],
                           lv.data.s16(base + Obj.HEIGHT) << 7,
                           lv.data.s16(base + Obj.ZONE),
-                          lv.data.u8(base + Obj.IN_TOP) != 0, px, pz, py);
+                          lv.data.u8(base + Obj.IN_TOP) != 0, px, pz,
+                          bullets.playerAimHeight());
     }
 }

@@ -22,20 +22,15 @@ import ab3d.data.SineTable;
  * player aims by turning until something is in the corridor, and the height
  * difference is what the bullet's vertical speed is set from.
  *
- * What is here is the decision and its cost: whether the gun may fire, what it
- * is aimed at, the delay before the next shot, the ammunition it spends and the
- * animation it starts. What is not here is the shot itself. A gun is either
- * instant -- {@code FIREBULLETS} rolls against the distance and calls
- * {@code PLR1HITINSTANT} -- or it makes a bullet that flies, which
- * {@code PLR1FIREBULLET} puts into {@code PlayerShotData} for {@code ItsABullet}
- * to move. Both end at an enemy's {@code damagetaken}, and no enemy is ported
- * yet, so neither would have anything to act on.
+ * A gun is either instant -- each pellet is rolled for against the distance, and
+ * bursts on the target or on the wall behind it -- or it makes a shot that
+ * flies, which {@link Bullets} moves from then on.
  */
 public final class PlayerShot {
 
     /** {@code move.l #%1111111111110111000001,d7}: which types may be shot at. */
     private static final int TARGETABLE = 0b1111111111110111000001;
-    /** {@code add.l #20*128,tempyoff}: the gun sits this far above the eye. */
+    /** {@code add.l #20*128,tempyoff}: the gun is held this far below the eye. */
     public static final int MUZZLE_HEIGHT = 20 * 128;
     /** {@code add.l #18*256,d5}. */
     private static final int AIM_RISE = 18 * 256;
@@ -173,7 +168,7 @@ public final class PlayerShot {
             if (rise > dist) {
                 continue;                           // cmp.w d6,d2 / bgt
             }
-            if (dist >= best) {
+            if (dist > best) {
                 continue;                           // cmp.w d6,d1 / blt
             }
             best = dist;
@@ -207,9 +202,10 @@ public final class PlayerShot {
         // does the gun's damage byte.
         if (guns.byteAt(gun, GunData.INSTANT) == 0) {
             // PLR1FIREBULLET: a shot that flies, whether or not anything was
-            // lined up -- an unaimed rocket still goes where the player looks
+            // lined up -- an unaimed rocket still goes where the player looks.
+            // The drop from the eye to the gun is added twice over.
             if (bullets != null) {
-                bullets.firePlayer(guns, gun, px, pz, playerY + MUZZLE_HEIGHT,
+                bullets.firePlayer(guns, gun, px, pz, playerY + 2 * MUZZLE_HEIGHT,
                                    playerZone, playerInTop, dirX, dirZ,
                                    aimRise, TARGETABLE);
             }
@@ -217,16 +213,20 @@ public final class PlayerShot {
             int pellets = guns.word(gun, GunData.BULLET);
             int hit = 0;
             for (int i = 0; i < pellets; i++) {
-                if (hits(target, px, pz)) {
+                if (!hits(target, px, pz)) {
+                    missed(gun, target, px, pz, playerY + MUZZLE_HEIGHT);
+                } else if (hitTarget(gun, target)) {
                     hit++;
                 }
-            }
-            if (hit > 0) {
-                hitTarget(target, guns.byteAt(gun, GunData.DAMAGE) * hit);
             }
             pelletsFired += pellets;
             pelletsHit += hit;
             lastHits = hit;
+        } else if (bullets != null) {
+            // nothingtoshoot: straight ahead, a little high or low, into the wall
+            int wander = ((next() >>> 16) & 0xfff) - 0x800;
+            bullets.shootWall(gun, playerZone, playerInTop, px, pz,
+                              playerY + MUZZLE_HEIGHT, dirX >> 7, dirZ >> 7, wander);
         }
 
         return true;
@@ -256,16 +256,53 @@ public final class PlayerShot {
         long dx = (short) (lv.objectPointX[pt] - px);
         long dz = (short) (lv.objectPointZ[pt] - pz);
         long needed = (dx * dx + dz * dz) >> 6;
-        rand = rand * 1103515245 + 12345;
-        long rolled = ((rand >>> 16) & 0x7fff) * 2L;
+        long rolled = ((next() >>> 16) & 0x7fff) * 2L;
         return rolled > needed;
     }
 
-    /** {@code move.b 6(a6),d0 / add.b d0,damagetaken(a5)}. */
-    private void hitTarget(int target, int damage) {
-        int at = lv.ptrObjects + target * GameObject.SIZE + Obj.DAMAGE_TAKEN;
-        lv.data.setU8(at, Math.min(255, lv.data.u8(at) + damage));
+    private int next() {
+        rand = rand * 1103515245 + 12345;
+        return rand;
+    }
+
+    /**
+     * {@code PLR1HITINSTANT}: a burst on the target, the damage, and a push.
+     *
+     * The damage is written after a free record is found for the burst, so with
+     * the pool full the shot does nothing.
+     */
+    private boolean hitTarget(int gun, int target) {
+        int base = lv.ptrObjects + target * GameObject.SIZE;
+        int pt = lv.data.s16(base);
+        if (bullets != null && !bullets.puff(gun, lv.objectPointX[pt], lv.objectPointZ[pt],
+                lv.data.s16(base + HEIGHT) << 7, lv.data.s16(base + IN_PLAY_ZONE),
+                lv.data.u8(base + Obj.IN_TOP) != 0)) {
+            return false;
+        }
+        int damage = guns.byteAt(gun, GunData.DAMAGE);
+        int at = base + Obj.DAMAGE_TAKEN;
+        lv.data.setU8(at, Math.min(127, lv.data.u8(at) + damage));
+        lv.data.setS16(base + Obj.IMPACT_X, (dirX << 3) >> 16);
+        lv.data.setS16(base + Obj.IMPACT_Z, (dirZ << 3) >> 16);
         damageDealt += damage;
+        return true;
+    }
+
+    /**
+     * {@code PLR1MISSINSTANT}: past the target and into the wall behind it.
+     *
+     * The original takes the height to aim at from whatever follows the list of
+     * objects; here it is the target's own.
+     */
+    private void missed(int gun, int target, int px, int pz, int y) {
+        int base = lv.ptrObjects + target * GameObject.SIZE;
+        int pt = lv.data.s16(base);
+        if (bullets != null) {
+            bullets.shootWall(gun, playerZone, playerInTop, px, pz, y,
+                              (short) (lv.objectPointX[pt] - px) >> 1,
+                              (short) (lv.objectPointZ[pt] - pz) >> 1,
+                              ((lv.data.s16(base + HEIGHT) << 7) - y) >> 1);
+        }
     }
 
     /** Total damage handed out, for checking. */

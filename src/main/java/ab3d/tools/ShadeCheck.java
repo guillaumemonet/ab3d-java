@@ -28,7 +28,7 @@ public final class ShadeCheck {
         int bad = 0;
         long saved = 0;
 
-        for (String name : SpriteBank.SHEETS) {
+        for (String name : SpriteBank.PALETTES) {
             Path pal = game.include(name + ".pal");
             if (!Files.isRegularFile(pal)) {
                 System.out.printf("  %-16s no .pal in the tree%n", name);

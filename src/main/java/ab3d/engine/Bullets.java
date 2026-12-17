@@ -59,7 +59,24 @@ public final class Bullets {
     /** {@code CanItBeSeen}, which is what stops a blast going through walls. */
     private final AlienControl alien;
 
+    /** The rooms' light, which an explosion brightens for a moment. */
+    public Lights lights;
+    /** Where the fireballs of an explosion land, and how tracers go astray. */
+    private final Enemy.Rand rand = new Enemy.Rand();
+    /**
+     * The part of a unit each object's position carries beyond the whole one.
+     * A shot's speed is seldom a whole number, and without this it would drift
+     * off its line by up to a unit every time it moved.
+     */
+    private final int[] fractionX, fractionZ;
+    /**
+     * {@code XDIFF1} and {@code ZDIFF1}: how fast the player is moving, in
+     * sixteenths of a unit a tick. The enemies aim ahead by it.
+     */
+    public int playerSpeedX, playerSpeedZ;
+
     /** Counters for checking. */
+    public int puffs, fireballs, wallBounces, floorBounces;
     public int alive, spawned, refused, hitWall, hitSurface, hitTarget, expired;
     public int blasts, blastHits, blastDamage, burstsDone;
 
@@ -70,6 +87,8 @@ public final class Bullets {
         this.boxes = boxes;
         this.anims = anims;
         this.alien = alien;
+        this.fractionX = new int[level.objectPointX.length];
+        this.fractionZ = new int[level.objectPointX.length];
     }
 
     /** {@code .findonefree}: a record whose zone word is negative, or -1. */
@@ -121,11 +140,12 @@ public final class Bullets {
     /**
      * {@code FireAtPlayer1}: an enemy's shot, which leads its target.
      *
-     * The aim is not at where the player is but at where they will be: their
-     * own speed times the distance, divided by the bullet's, is added on first.
-     * Then the vertical speed is whatever meets the player's height over that
-     * distance, and the whole thing is scaled so it arrives rather than passing
-     * through.
+     * The aim is not at where the player is but at where they will be: their own
+     * speed, times the distance, over the shot's. The shot starts one tick along
+     * that line already, and climbs or falls at whatever rate meets the player's
+     * height over the distance.
+     *
+     * @param toY the height to aim at, from {@link #playerAimHeight()}
      */
     public boolean fireEnemy(GunData guns, int shotType, int power, int speed,
                              int shift, int offMult, int x, int z, int y,
@@ -135,42 +155,126 @@ public final class Bullets {
             refused++;
             return false;
         }
+        int away = AlienControl.distance(toX - x, toZ - z);
+        toX = (short) (toX + (Fixed.divide(Fixed.mul(playerSpeedX, away), speed) >> 4));
+        toZ = (short) (toZ + (Fixed.divide(Fixed.mul(playerSpeedZ, away), speed) >> 4));
+
+        int dist = Math.max(1, AlienControl.distance(toX - x, toZ - z));
+        int step = Math.min(speed, dist);
+        int vx = Fixed.mul(toX - x, step) / dist;
+        int vz = Fixed.mul(toZ - z, step) / dist;
+        if (offMult != 0) {
+            // the start is pushed square to the line of fire, by that many
+            // 256ths of one tick's travel, and the aim taken again from there:
+            // the worm fires from its mouth and the big red thing from its gun
+            // arm rather than from their middles
+            int side = Fixed.mul(vz, offMult) >> 8, back = Fixed.mul(vx, offMult) >> 8;
+            x = (short) (x + side);
+            z = (short) (z - back);
+            dist = Math.max(1, AlienControl.distance(toX - x, toZ - z));
+            step = Math.min(speed, dist);
+            vx = Fixed.mul(toX - x, step) / dist;
+            vz = Fixed.mul(toZ - z, step) / dist;
+        }
+        int ticks = Math.max(1, dist >> (shift & 15));
+        int rise = Fixed.divide((toY - y) * 2, ticks);
+
+        put(base, x + vx, z + vz, y, zone, inTop, vx << 16, vz << 16, rise,
+            HITS_PLAYERS);
         lv.data.setS16(base + Obj.SHOT_GRAV, guns.word(shotType, GunData.SHOT_GRAV));
         lv.data.setS16(base + Obj.SHOT_FLAGS, guns.word(shotType, GunData.SHOT_FLAGS));
         lv.data.setU8(base + Obj.SHOT_SIZE, shotType);
         lv.data.setU8(base + Obj.SHOT_POWER, power);
-
-        int dx = (short) (toX - x);
-        int dz = (short) (toZ - z);
-        int dist = Math.max(1, (int) Math.sqrt((long) dx * dx + (long) dz * dz));
-
-        // jsr HeadTowards with Range nought: one frame's worth along the line
-        int vx = Fixed.mul(dx, speed) / dist;
-        int vz = Fixed.mul(dz, speed) / dist;
-
-        if (offMult != 0) {
-            // move.w SHOTOFFMULT,d2 / muls d2,d0 / muls d2,d1 / asr.l #8 /
-            // add.w d1,oldx / sub.w d0,oldz: the start is pushed square to the
-            // line of fire, by that many 256ths of one frame's travel -- to the
-            // left for a positive multiplier -- and the aim taken again from
-            // there. It is how the worm fires from its mouth and the big red
-            // thing from its gun arm rather than from their middles.
-            x = (short) (x + (Fixed.mul(vz, offMult) >> 8));
-            z = (short) (z - (Fixed.mul(vx, offMult) >> 8));
-            dx = (short) (toX - x);
-            dz = (short) (toZ - z);
-            int again = Math.max(1, (int) Math.sqrt((long) dx * dx + (long) dz * dz));
-            vx = Fixed.mul(dx, speed) / again;
-            vz = Fixed.mul(dz, speed) / again;
-        }
-
-        // the vertical speed that meets the target over that distance
-        int steps = Math.max(1, dist >> (shift & 15));
-        int rise = (int) (((long) (toY - y) * 2) / steps);
-
-        put(base, x, z, y, zone, inTop, vx << 16, vz << 16, rise, HITS_PLAYERS);
         spawned++;
         return true;
+    }
+
+    /** {@code sub.w #20,d1}: the enemies aim a little above the player's middle. */
+    private static final int AIM_ABOVE = 20;
+
+    /** The height enemy shots are aimed at. */
+    public int playerAimHeight() {
+        return (short) (lv.data.s16(lv.ptrPlr1Obj + Obj.HEIGHT) - AIM_ABOVE) << 7;
+    }
+
+    /**
+     * A shot that has already landed: the burst a gun draws where it hits.
+     *
+     * The guns whose shots are too quick to see still show where they went, with
+     * a record of the player's pool that starts life as an explosion.
+     *
+     * @return false when the pool is full
+     */
+    public boolean puff(int shot, int x, int z, int y, int zone, boolean inTop) {
+        int base = free(lv.ptrPlayerShots);
+        if (base < 0) {
+            refused++;
+            return false;
+        }
+        put(base, x, z, y, zone, inTop, 0, 0, 0, 0);
+        lv.data.setS16(base + Obj.SHOT_GRAV, 0);
+        lv.data.setS16(base + Obj.SHOT_FLAGS, 0);
+        lv.data.setU8(base + Obj.SHOT_SIZE, shot);
+        lv.data.setU8(base + Obj.SHOT_STATUS, 1);
+        puffs++;
+        return true;
+    }
+
+    /** A ray that has met no wall after this many steps is let go. */
+    private static final int RAY_STEPS = 400;
+
+    /**
+     * Follows a straight line until it meets a wall, and bursts there.
+     *
+     * @param stepX how far each step goes; the line itself has no end
+     */
+    public void shootWall(int shot, int zone, boolean inTop, int x, int z, int y,
+                          int stepX, int stepZ, int stepY) {
+        if (stepX == 0 && stepZ == 0) {
+            return;
+        }
+        mover.exitFirst = true;
+        mover.bounce = false;
+        mover.enterStorey(inTop);
+        for (int i = 0; i < RAY_STEPS; i++) {
+            int toX = (short) (x + stepX), toZ = (short) (z + stepZ), toY = y + stepY;
+            mover.move(zone, x, z, toX, toZ, y, toY, 0, 0, STEP_UP, STEP_DOWN,
+                       WALL_FLAGS, MoveObject.NO_STANDOFF);
+            zone = mover.zone;
+            if (mover.hitWall || mover.x != toX || mover.z != toZ) {
+                ab3d.data.Zone room = lv.zone(zone);
+                boolean top = mover.stoodInTop;
+                int height = Math.max(top ? room.upperRoofHeight : room.roofHeight,
+                        Math.min(top ? room.upperFloorHeight : room.floorHeight,
+                                 mover.hitHeight));
+                puff(shot, mover.x, mover.z, height, zone, top);
+                return;
+            }
+            x = toX;
+            z = toZ;
+            y = toY;
+        }
+    }
+
+    /** {@code add.l #15*128,d1}: what a missed shot was aimed at. */
+    private static final int MISS_DROP = 15 * 128;
+
+    /**
+     * {@code SHOOTPLAYER1}: where an enemy's shot goes when it misses.
+     *
+     * Past the player, up to a thirty-second of the distance to one side, and
+     * into the wall behind.
+     */
+    public void missPlayer(int base, int playerX, int playerZ, int playerY) {
+        AlienControl.Spot from = alien.spotOf(base);
+        int astray = (short) rand.next() >> 4;
+        int dx = playerX - from.x(), dz = playerZ - from.z();
+        int aim = (playerY + MISS_DROP) >> 7;
+        aim += Fixed.mul(aim, astray) >> 16;
+        int y = from.height() << 7;
+        shootWall(0, from.zone(), from.inTop(), from.x(), from.z(), y,
+                  (short) (dx - (Fixed.mul(dz, astray) >> 16)),
+                  (short) (dz + (Fixed.mul(dx, astray) >> 16)), (aim << 7) - y);
     }
 
     /** {@code move.b #3,shotsize(a5)} and {@code move.b #7,shotpower(a5)}. */
@@ -223,6 +327,8 @@ public final class Bullets {
         if (pt >= 0 && pt < lv.objectPointX.length) {
             lv.objectPointX[pt] = x;
             lv.objectPointZ[pt] = z;
+            fractionX[pt] = 0;
+            fractionZ[pt] = 0;
         }
         lv.data.setS32(base + Obj.SHOT_XVEL, velX);
         lv.data.setS32(base + Obj.SHOT_ZVEL, velZ);
@@ -240,17 +346,6 @@ public final class Bullets {
         lv.data.setU8(base + Obj.TYPE, 2);
     }
 
-    /** Where a record's point stands now, for a burst that starts before the move. */
-    private int oldXOf(int base) {
-        int pt = lv.data.s16(base + Obj.POINT);
-        return pt >= 0 && pt < lv.objectPointX.length ? lv.objectPointX[pt] : 0;
-    }
-
-    private int oldZOf(int base) {
-        int pt = lv.data.s16(base + Obj.POINT);
-        return pt >= 0 && pt < lv.objectPointZ.length ? lv.objectPointZ[pt] : 0;
-    }
-
     /**
      * {@code move.b #1,shotstatus(a0)}: it stops being a bullet and starts
      * being an explosion.
@@ -260,23 +355,25 @@ public final class Bullets {
      * {@code ExplosiveForce} is not nought also blasts everything it can see
      * from there, which for the rocket and the grenade is the point of them.
      */
-    private void pop(int base, int x, int z) {
+    private void pop(int base) {
         lv.data.setU8(base + Obj.SHOT_STATUS, 1);
-        // HitNoises is a longword a shot: the sample above the volume, and -1
-        // where there is nothing to hear. Only the rocket and the grenade have
-        // one, and it is the same boom the barrels make.
-        int shotKind = lv.data.u8(base + Obj.SHOT_SIZE);
-        if (shotKind == 2 || shotKind == 4) {
-            sound.play(Sound.BOOM, 0, 0, 200, 4, false);
-        }
         lv.data.setU8(base + Obj.SHOT_ANIM, 0);
+        // HitNoises: the rocket and the grenade make the boom the barrels make,
+        // and a piece of somebody lands with a splotch; the rest are silent
         int shot = lv.data.u8(base + Obj.SHOT_SIZE);
-        int f = anims.force(shot);
-        if (f != 0) {
-            computeBlast(base, f, x, z);
-            blasts++;
+        if (shot == 2 || shot == 4) {
+            sound.play(Sound.BOOM, 0, 0, 200, 4, false);
+        } else if (shot >= FIRST_PIECE) {
+            sound.play(Sound.SPLOTCH, 0, 0, 50, 4, false);
+        }
+        int force = anims.force(shot);
+        if (force != 0) {
+            blastAt(alien.spotOf(base), force);
         }
     }
+
+    /** {@code add.w #50,d0}: the shot numbers of the pieces of a body. */
+    private static final int FIRST_PIECE = 50;
 
     /**
      * {@code notpopping} the other way round: one step of the burst list.
@@ -338,119 +435,175 @@ public final class Bullets {
                        lv.data.s32(base + Obj.ACC_YPOS) + (step.rise() << 7));
     }
 
+    /** {@code cmp.w #31,d3 / bgt}: eight units each, past the first thirty-two. */
+    private static final int BLAST_REACH = 31;
+    /**
+     * {@code add.w 32,d3}: what the distance is taken from.
+     *
+     * The {@code #} is missing, so the original adds the word stored at address
+     * thirty-two rather than the number. On the Amiga that word is the top half
+     * of an address in its ROM, $00F8. The damage, worked out from the result and
+     * then capped at the explosion's force, is therefore the full force for
+     * everything within reach: a blast here has an edge, not a slope.
+     */
+    private static final int BLAST_FROM = 0xf8;
+
     /**
      * {@code ComputeBlast}: what an explosion does to everything it can see.
      *
-     * The falloff is worked out from the distance: an eighth of it, less four,
-     * clamped at nothing, and anything past thirty-one is out of range
-     * altogether. What is left is turned round so that near is large, and the
-     * force times that, shifted down five, is the damage -- capped at the force
-     * itself, so standing on a rocket is no worse than standing beside it.
-     *
-     * The turning round is {@code neg.w d3 / add.w 32,d3}, and that second
-     * operand has no {@code #}: as written it adds the word at absolute address
-     * thirty-two rather than the number. Read literally the falloff would
-     * vanish and every target in sight would take the full force, since the
-     * result is capped anyway. Thirty-two is what the surrounding arithmetic is
-     * built for -- it is the only value that makes the shift by five come out at
-     * the force -- so that is what is here, and the oddity is recorded rather
-     * than smoothed over.
-     *
-     * {@code CanItBeSeen} is what keeps a blast in its room. It is the same
-     * room-list test the enemies use to notice the player, so a wall stops an
-     * explosion exactly as it stops a line of sight.
+     * It lights up the rooms around it, hurts and pushes whatever is within
+     * reach with a clear line to it, and leaves a cluster of fireballs. The
+     * line of sight is what keeps it from going through walls.
      */
-    private void computeBlast(int base, int force, int x, int z) {
-        blastFrom(lv.data.s16(base + Obj.ZONE),
-                  lv.data.u8(base + Obj.IN_TOP) != 0, x, z, force);
-    }
-
-    private void blastFrom(int zone, boolean inTop, int x, int z, int force) {
+    public void blastAt(AlienControl.Spot from, int force) {
+        blasts++;
+        if (lights != null) {
+            lights.flash(from.zone(), force);
+        }
         for (int i = 0; i < lv.objects.size(); i++) {
             int at = lv.ptrObjects + i * Obj.SIZE;
             if (lv.data.s16(at + Obj.POINT) < 0) {
                 break;
             }
-            int theirZone = lv.data.s16(at + Obj.ZONE);
-            if (theirZone < 0) {
-                continue;
-            }
             int type = lv.data.u8(at + Obj.TYPE);
-            if (type > 31 || (BLAST_TARGETS & (1 << type)) == 0) {
-                continue;                            // btst d1,d7
-            }
-            if (!alien.canItBeSeen(zone, theirZone, inTop,
-                                   lv.data.u8(at + Obj.IN_TOP) != 0)) {
+            if (lv.data.s16(at + Obj.ZONE) < 0 || type > 31
+                    || (BLAST_TARGETS & (1 << type)) == 0) {
                 continue;
             }
-            int pt = lv.data.s16(at + Obj.POINT);
-            if (pt < 0 || pt >= lv.objectPointX.length) {
+            AlienControl.Spot target = alien.spotOf(at);
+            if (!alien.canItBeSeen(from, target)) {
                 continue;
             }
-            int dx = (short) (lv.objectPointX[pt] - x);
-            int dz = (short) (lv.objectPointZ[pt] - z);
-            int dist = (int) Math.sqrt((long) dx * dx + (long) dz * dz);
-
-            // full force close by, then a thirty-second less every eight units
-            int lost = Math.max(0, (dist >> 3) - 4);
-            if (lost > 31) {
+            int dx = (short) (target.x() - from.x());
+            int dz = (short) (target.z() - from.z());
+            int lost = Math.max(0, (blastDistance(dx, dz) >> 3) - 4);
+            if (lost > BLAST_REACH) {
                 continue;
             }
-            int damage = Math.min(force, (force * (32 - lost)) >> 5);
-            int now = lv.data.u8(at + Obj.DAMAGE_TAKEN);
-            lv.data.setU8(at + Obj.DAMAGE_TAKEN, Math.min(255, now + damage));
-            blastDamage += damage;
+            int near = BLAST_FROM - lost;
+            hurt(at, Math.min(force, (force * near) >> 5));
+            lv.data.setS16(at + Obj.IMPACT_X, (dx << 4) / near);
+            lv.data.setS16(at + Obj.IMPACT_Z, (dz << 4) / near);
+            blastDamage += force;
             blastHits++;
         }
+        fireballs(from);
     }
 
     /**
-     * {@code ComputeBlast} called from somewhere other than a shot.
+     * The distance as {@code ComputeBlast} finds it.
      *
-     * A barrel going off does the same thing a rocket does, and so does a
-     * gas pipe; the blast does not care what set it off.
+     * Its square root is the usual one, but the second of the three rounds
+     * multiplies by the wrong number, so what lies off to one side comes out up
+     * to a quarter too far. That is part of how far a blast reaches.
      */
-    public void blastAt(int zone, boolean inTop, int x, int z, int force) {
-        blastFrom(zone, inTop, x, z, force);
-        blasts++;
+    private static int blastDistance(int dx, int dz) {
+        long square = (long) dx * dx + (long) dz * dz;
+        if (square == 0) {
+            return 1;
+        }
+        long root = 1L << ((63 - Long.numberOfLeadingZeros(square)) >> 1);
+        root = Math.max(1, root - (root * root - square) / 2 / root);
+        root = Math.max(1, root - (root * dz - square) / 2 / root);
+        root = Math.max(1, root - (root * root - square) / 2 / root);
+        return (int) root;
+    }
+
+    /** {@code move.w #3,d6} and {@code move.w #2,d7}: four rings of three. */
+    private static final int FIRST_RING = 2, LAST_RING = 5, IN_A_RING = 3;
+    /** {@code move.w #80,extlen} and {@code move.b #1,awayfromwall}. */
+    private static final int FIREBALL_WIDTH = 80, FIREBALL_STANDOFF = 1;
+
+    /**
+     * {@code DOFLAMES}: the fireballs an explosion is made of.
+     *
+     * Up to twelve, each thrown a random way from the middle and stopped by the
+     * walls, the wider rings further and starting their pictures earlier. They
+     * hurt nothing: each is a rocket's burst already under way.
+     */
+    private void fireballs(AlienControl.Spot from) {
+        int y = from.height() << 7;
+        mover.exitFirst = false;
+        mover.bounce = false;
+        for (int ring = FIRST_RING; ring <= LAST_RING; ring++) {
+            for (int i = 0; i < IN_A_RING; i++) {
+                int dx = scatter(ring), dz = scatter(ring);
+                int dy = ((short) rand.next() * ring) >> 3;
+                mover.enterStorey(from.inTop());
+                mover.move(from.zone(), from.x(), from.z(),
+                           (short) (from.x() + dx), (short) (from.z() + dz), y, y + dy,
+                           FIREBALL_WIDTH, THING_HEIGHT, STEP_UP, STEP_DOWN,
+                           WALL_FLAGS, FIREBALL_STANDOFF);
+                ab3d.data.Zone room = lv.zone(mover.zone);
+                boolean top = mover.stoodInTop;
+                int height = Math.max(top ? room.upperRoofHeight : room.roofHeight,
+                        Math.min(top ? room.upperFloorHeight : room.floorHeight,
+                                 y + dy));
+                int base = free(lv.ptrPlayerShots);
+                if (base < 0) {
+                    return;
+                }
+                puff(ROCKET, mover.x, mover.z, height, mover.zone, top);
+                lv.data.setU8(base + Obj.SHOT_ANIM, LAST_RING - ring);
+                fireballs++;
+            }
+        }
+    }
+
+    /** The rocket's shot number, whose burst the fireballs use. */
+    private static final int ROCKET = 2;
+
+    private int scatter(int ring) {
+        int by = ((byte) rand.next() * ring) >> 1;
+        return by == 0 ? 2 : by;
+    }
+
+    /**
+     * {@code add.b d5,damagetaken(a2)}.
+     *
+     * Held at a hundred and twenty-seven: past it the original's byte turns
+     * negative and a body hit by two rockets at once would be healed.
+     */
+    private void hurt(int at, int damage) {
+        lv.data.setU8(at + Obj.DAMAGE_TAKEN,
+                      Math.min(127, lv.data.u8(at + Obj.DAMAGE_TAKEN) + damage));
     }
 
     /**
      * {@code ExplodeIntoBits}: the pieces a thing comes apart into.
      *
-     * Up to twenty records are taken from the enemy pool, given a random
-     * direction from the sine table and a speed shifted up by one to four, a
-     * push upward, and gravity -- so they fly out, arc, and fall. They are type
-     * two like any other shot, which is why the same routine flies them; what
-     * makes them harmless is that their {@code EnemyFlags} is nought, and the
-     * hit loop gives up at once on a shot that may hit nothing.
+     * Each takes a random direction and speed, half the push of whatever killed
+     * the thing, a kick upward, and gravity -- so they fly out, away from the
+     * shot, and fall. They use the enemies' pool and the routine every shot uses;
+     * what makes them harmless is that they may hit nothing.
      *
-     * @param count how many pieces, which the original takes from the damage
-     *              that killed the thing, quartered and capped at seven
+     * @param base  the thing coming apart
+     * @param count one less than how many pieces, never more than seven
      */
-    public int explodeIntoBits(int zone, boolean inTop, int x, int z, int y,
-                               int count, Enemy.Rand rand,
+    public int explodeIntoBits(int base, int count, Enemy.Rand rand,
                                ab3d.data.SineTable sine) {
+        AlienControl.Spot from = alien.spotOf(base);
+        int pushX = lv.data.s16(base + Obj.IMPACT_X) >> 1;
+        int pushZ = lv.data.s16(base + Obj.IMPACT_Z) >> 1;
         int made = 0;
-        for (int i = 0; i <= Math.min(7, count); i++) {
-            int base = free(lv.ptrEnemyShots);
-            if (base < 0) {
+        for (int i = Math.min(7, count); i >= 0; i--) {
+            int at = free(lv.ptrEnemyShots);
+            if (at < 0) {
                 break;                               // the pool is full
             }
-            int ang = rand.next() & 8190;
+            int angle = rand.next() & 8190;
             int shift = (rand.next() & 3) + 1;
-            int vx = sine.sinByte(ang) << shift;
-            int vz = sine.cosByte(ang) << shift;
-            // GetRand / and.w #1023,d0 / add.w #2*128,d0 / neg.w d0
+            int vx = ((sine.sinByte(angle) << shift) >> 16) + pushX;
+            int vz = ((sine.cosByte(angle) << shift) >> 16) + pushZ;
             int rise = -((rand.next() & 1023) + 2 * 128);
 
-            put(base, x, z, y + 6 * 128, zone, inTop, vx, vz, rise, 0);
-            lv.data.setS16(base + Obj.SHOT_GRAV, 40);   // move.w #40,shotgrav
-            lv.data.setS16(base + Obj.SHOT_FLAGS, 0);
-            lv.data.setS16(base + Obj.SHOT_LIFE, -1);
-            lv.data.setU8(base + Obj.SHOT_POWER, 0);
-            // move.w d2,d0 / and.w #3,d0 / add.w #50,d0: one of four gib pictures
-            lv.data.setU8(base + Obj.SHOT_SIZE, 50 + (rand.next() & 3));
+            put(at, from.x(), from.z(), (from.height() + 6) << 7, from.zone(),
+                from.inTop(), vx << 16, vz << 16, rise, 0);
+            lv.data.setS16(at + Obj.SHOT_GRAV, 40);
+            lv.data.setS16(at + Obj.SHOT_FLAGS, 0);
+            lv.data.setS16(at + Obj.SHOT_LIFE, -1);
+            lv.data.setU8(at + Obj.SHOT_POWER, 0);
+            lv.data.setU8(at + Obj.SHOT_SIZE, FIRST_PIECE + (i & 3));
             made++;
             bits++;
         }
@@ -471,19 +624,19 @@ public final class Bullets {
     }
 
     /**
-     * {@code ItsABullet}: one frame of one shot.
+     * {@code ItsABullet}: one pass of one shot.
      *
      * The order is the original's and it matters. The roof and floor are tested
-     * before the move, against where the shot already is; then the position is
-     * advanced by the velocities and gravity; then {@code MoveObject} takes it
-     * through the walls; and only then is the flight tested against the things
-     * it might have passed through.
+     * before the move, against where the shot already is; then it is moved by its
+     * speed and gravity, as far as the walls allow; then, if its time is up, it
+     * goes off; and only then is the flight tested against the things it might
+     * have passed through.
      */
     public void update(int base, int frames, GunData guns) {
         int zone = lv.data.s16(base + Obj.ZONE);
         if (zone < 0 || zone >= lv.zones.length) {
             lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
-            return;                                  // blt doneshot
+            return;
         }
         alive++;
 
@@ -492,102 +645,144 @@ public final class Bullets {
             burst(base);
             return;
         }
-
-        // .noworrylife, and the order of the two tests matters. A negative
-        // shotlife means the shot never ages, and that is checked before the
-        // gun's own lifetime -- which is what lets the pieces of an exploded
-        // body use the same pool with a shotsize of fifty, well past the eight
-        // gun records the table holds.
-        int gun = lv.data.u8(base + Obj.SHOT_SIZE);
-        int spent = lv.data.s16(base + Obj.SHOT_LIFE);
-        if (spent >= 0) {                            // blt.s infinite
-            int life = gun < GunData.GUNS ? guns.word(gun, GunData.LIFETIME) : -1;
-            if (life >= 0) {
-                if (life <= spent) {
-                    expired++;
-                    retire(base);
-                    return;                          // st timeout
-                }
-                lv.data.setS16(base + Obj.SHOT_LIFE, (short) (spent + frames));
-            }
-        }
-
-        fly(base, gun);
-
-        boolean inTop = lv.data.u8(base + Obj.IN_TOP) != 0;
-        int flags = lv.data.s16(base + Obj.SHOT_FLAGS);
-        int acc = lv.data.s32(base + Obj.ACC_YPOS);
-
-        int roof = inTop ? lv.zone(zone).upperRoofHeight : lv.zone(zone).roofHeight;
-        int floor = inTop ? lv.zone(zone).upperFloorHeight : lv.zone(zone).floorHeight;
-
-        // .nohitroof and .nohitfloor, both against the position it starts from
-        if (roof - acc >= SURFACE || floor - acc <= SURFACE) {
-            boolean roofSide = roof - acc >= SURFACE;
-            if ((flags & FLAG_BOUNCE) == 0) {
-                hitSurface++;
-                pop(base, oldXOf(base), oldZOf(base));
-                return;                              // .nobounce
-            }
-            lv.data.setS16(base + Obj.SHOT_YVEL,
-                           (short) (-lv.data.s16(base + Obj.SHOT_YVEL)));
-            lv.data.setS32(base + Obj.ACC_YPOS,
-                           roofSide ? roof + SURFACE : floor - SURFACE);
-            acc = lv.data.s32(base + Obj.ACC_YPOS);
-            if ((flags & FLAG_SLOW) != 0) {
-                lv.data.setS32(base + Obj.SHOT_XVEL,
-                               lv.data.s32(base + Obj.SHOT_XVEL) >> 1);
-                lv.data.setS32(base + Obj.SHOT_ZVEL,
-                               lv.data.s32(base + Obj.SHOT_ZVEL) >> 1);
-            }
-        }
-
         int pt = lv.data.s16(base + Obj.POINT);
         if (pt < 0 || pt >= lv.objectPointX.length) {
             retire(base);
             return;
         }
-        int oldX = lv.objectPointX[pt];
-        int oldZ = lv.objectPointZ[pt];
 
-        // the velocities are sixteen-sixteen, so the whole part of a frame's
-        // travel is the high word of the product
-        int newX = (short) (oldX + (int) (((long) lv.data.s32(base + Obj.SHOT_XVEL)
-                                         * frames) >> 16));
-        int newZ = (short) (oldZ + (int) (((long) lv.data.s32(base + Obj.SHOT_ZVEL)
-                                         * frames) >> 16));
-
-        int yvel = lv.data.s16(base + Obj.SHOT_YVEL);
-        int grav = lv.data.s16(base + Obj.SHOT_GRAV);
-        int dy = yvel * frames;
-        if (grav != 0) {
-            dy += grav * frames;
-            lv.data.setS16(base + Obj.SHOT_YVEL,
-                           (short) Math.min(MAX_FALL, yvel + grav * frames));
+        // A negative age means it never ages, which is what lets the pieces of a
+        // body use the same pool with a shot number well past the last gun's.
+        int gun = lv.data.u8(base + Obj.SHOT_SIZE);
+        int age = lv.data.s16(base + Obj.SHOT_LIFE);
+        int life = gun < GunData.GUNS ? guns.word(gun, GunData.LIFETIME) : -1;
+        boolean timeUp = age >= 0 && life >= 0 && life < age;
+        if (age >= 0 && life >= 0 && !timeUp) {
+            lv.data.setS16(base + Obj.SHOT_LIFE, (short) (age + frames));
         }
-        acc += dy;
-        lv.data.setS32(base + Obj.ACC_YPOS, acc);
-        lv.data.setS16(base + Obj.HEIGHT, (short) (acc >> 7));
 
-        mover.move(zone, oldX, oldZ, newX, newZ, acc - 5 * 128, acc - 5 * 128,
+        fly(base, gun);
+        boolean bounces = (lv.data.s16(base + Obj.SHOT_FLAGS) & FLAG_BOUNCE) != 0;
+        boolean inTop = lv.data.u8(base + Obj.IN_TOP) != 0;
+        roofAndFloor(base, bounces,
+                inTop ? lv.zone(zone).upperRoofHeight : lv.zone(zone).roofHeight,
+                inTop ? lv.zone(zone).upperFloorHeight : lv.zone(zone).floorHeight);
+
+        // the speeds are in sixteen-sixteen, and so is the place
+        int oldX = lv.objectPointX[pt], oldZ = lv.objectPointZ[pt];
+        int newX = (oldX << 16) + fractionX[pt]
+                + lv.data.s32(base + Obj.SHOT_XVEL) * frames;
+        int newZ = (oldZ << 16) + fractionZ[pt]
+                + lv.data.s32(base + Obj.SHOT_ZVEL) * frames;
+        fractionX[pt] = newX & 0xffff;
+        fractionZ[pt] = newZ & 0xffff;
+
+        int startY = lv.data.s32(base + Obj.ACC_YPOS);
+        int y = startY + fall(base, frames);
+        setHeight(base, y);
+
+        mover.bounce = bounces;
+        mover.exitFirst = !bounces;
+        mover.enterStorey(inTop);
+        mover.move(zone, oldX, oldZ, newX >> 16, newZ >> 16, startY, y - 5 * 128,
                    0, THING_HEIGHT, STEP_UP, STEP_DOWN, WALL_FLAGS,
-                   MoveObject.NO_STANDOFF);   // move.b #$ff,awayfromwall
+                   MoveObject.NO_STANDOFF);
         lv.objectPointX[pt] = mover.x;
         lv.objectPointZ[pt] = mover.z;
         lv.data.setS16(base + Obj.ZONE, mover.zone);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, mover.zone);
+        lv.data.setU8(base + Obj.IN_TOP, mover.stoodInTop ? 0xff : 0);
 
-        if (mover.hitWall && (flags & FLAG_BOUNCE) == 0) {
+        if (mover.hitWall) {
             hitWall++;
-            pop(base, mover.x, mover.z);
-            return;
+            if (bounces) {
+                bounceOffWall(base);
+            } else {
+                setHeight(base, mover.hitHeight);
+                pop(base);
+                timeUp = false;
+            }
         }
-
-        // .checkloop: what the flight passed through
+        if (timeUp) {
+            expired++;
+            pop(base);
+        }
         if (hitSomething(base, oldX, oldZ, mover.x, mover.z)) {
             hitTarget++;
-            pop(base, mover.x, mover.z);
+            pop(base);
         }
+    }
+
+    private void setHeight(int base, int y) {
+        lv.data.setS32(base + Obj.ACC_YPOS, y);
+        lv.data.setS16(base + Obj.HEIGHT, (short) (y >> 7));
+    }
+
+    /** How far it rises or falls this time, and what gravity does to its speed. */
+    private int fall(int base, int frames) {
+        int speed = lv.data.s16(base + Obj.SHOT_YVEL);
+        int pull = lv.data.s16(base + Obj.SHOT_GRAV) * frames;
+        if (pull != 0) {
+            lv.data.setS16(base + Obj.SHOT_YVEL,
+                           (short) Math.min(MAX_FALL, speed + pull));
+        }
+        return speed * frames + pull;
+    }
+
+    /**
+     * {@code .nohitroof} and {@code .nohitfloor}.
+     *
+     * A grenade comes off the roof as fast as it met it and off the floor at
+     * half the speed, and loses half its way forward each time; anything else
+     * goes off there.
+     */
+    private void roofAndFloor(int base, boolean bounces, int roof, int floor) {
+        if (roof - lv.data.s32(base + Obj.ACC_YPOS) >= SURFACE) {
+            hitSurface++;
+            if (bounces) {
+                lv.data.setS16(base + Obj.SHOT_YVEL,
+                               (short) -lv.data.s16(base + Obj.SHOT_YVEL));
+                lv.data.setS32(base + Obj.ACC_YPOS, roof + SURFACE);
+                slow(base);
+            } else {
+                pop(base);
+            }
+        }
+        if (floor - lv.data.s32(base + Obj.ACC_YPOS) <= SURFACE) {
+            int speed = lv.data.s16(base + Obj.SHOT_YVEL);
+            if (!bounces) {
+                hitSurface++;
+                pop(base);
+            } else if (speed >= 0) {                // already going up: let it
+                hitSurface++;
+                floorBounces++;
+                lv.data.setS16(base + Obj.SHOT_YVEL, -(speed >> 1));
+                lv.data.setS32(base + Obj.ACC_YPOS, floor - SURFACE);
+                slow(base);
+            }
+        }
+    }
+
+    /** {@code btst #1,shotflags+1(a0)}: half the speed lost on every bounce. */
+    private void slow(int base) {
+        if ((lv.data.s16(base + Obj.SHOT_FLAGS) & FLAG_SLOW) != 0) {
+            lv.data.setS32(base + Obj.SHOT_XVEL, lv.data.s32(base + Obj.SHOT_XVEL) >> 1);
+            lv.data.setS32(base + Obj.SHOT_ZVEL, lv.data.s32(base + Obj.SHOT_ZVEL) >> 1);
+        }
+    }
+
+    /** Turns the shot's direction round in the wall it has just met. */
+    private void bounceOffWall(int base) {
+        int vx = lv.data.s16(base + Obj.SHOT_XVEL), vz = lv.data.s16(base + Obj.SHOT_ZVEL);
+        int length = mover.wallLength;
+        int into = Fixed.divide(Fixed.mul(vz, mover.wallX) - Fixed.mul(vx, mover.wallZ),
+                                length);
+        lv.data.setS16(base + Obj.SHOT_XVEL, (short) (vx
+                + Fixed.divide(Fixed.mul(mover.wallZ * 2, into), length)));
+        lv.data.setS16(base + Obj.SHOT_ZVEL, (short) (vz
+                - Fixed.divide(Fixed.mul(mover.wallX * 2, into), length)));
+        wallBounces++;
+        slow(base);
     }
 
     /**
@@ -648,8 +843,7 @@ public final class Bullets {
                 continue;
             }
 
-            int now = lv.data.u8(at + Obj.DAMAGE_TAKEN);
-            lv.data.setU8(at + Obj.DAMAGE_TAKEN, Math.min(255, now + power));
+            hurt(at, power);
             lv.data.setS16(at + Obj.IMPACT_X, lv.data.s16(base + Obj.SHOT_XVEL));
             lv.data.setS16(at + Obj.IMPACT_Z, lv.data.s16(base + Obj.SHOT_ZVEL));
             return true;

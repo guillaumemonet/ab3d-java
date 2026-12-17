@@ -80,6 +80,16 @@ public final class MoveObject {
      * -- the rooms a probe passes through before something stops it.
      */
     public boolean exitFirst;
+    /**
+     * Set for a shot that bounces: the wall it meets is remembered in
+     * {@link #wallX}, {@link #wallZ} and {@link #wallLength} so that its
+     * direction can be turned round.
+     */
+    public boolean bounce;
+    /** The wall last met: its run along each axis, and its length. */
+    public int wallX, wallZ, wallLength = 1;
+    /** How high the mover was when it met that wall; where it ended if none. */
+    public int hitHeight;
     /** Passes the resolution took, for checking it settles. */
     public int passes;
     /** Where lines beyond the point went: height let it through, segment missed, slid. */
@@ -133,6 +143,7 @@ public final class MoveObject {
         zone = fromZone;
         hitWall = false;
         passes = 0;
+        hitHeight = newY;
         roomPath.clear();
 
         if (newX == oldX && newZ == oldZ) {
@@ -221,6 +232,31 @@ public final class MoveObject {
                     continue;
                 }
 
+                if (exitFirst || bounce) {
+                    // a shot or a probe stops where its path meets the wall,
+                    // not at the nearest point of the wall to where it was going
+                    if (!pathCrosses(fl, offX, offZ, lineX, lineZ, oldX, oldZ)) {
+                        bySegment++;
+                        continue;
+                    }
+                    hitHeight = crossY;
+                    wallX = lineX;
+                    wallZ = lineZ;
+                    wallLength = len;
+                    int stopX = (short) (Fixed.divide(
+                            Fixed.mul(x - oldX, past), span) + x);
+                    int stopZ = (short) (Fixed.divide(
+                            Fixed.mul(z - oldZ, past), span) + z);
+                    x = stopX;
+                    z = stopZ;
+                    flag(fl, flags);
+                    hitWall = true;
+                    if (exitFirst) {
+                        return;
+                    }
+                    continue;
+                }
+
                 // put the point back on the line
                 int px = (short) (-Fixed.divide(Fixed.mul(past, lineZ), len) + x);
                 int pz = (short) (Fixed.divide(Fixed.mul(past, lineX), len) + z);
@@ -234,6 +270,7 @@ public final class MoveObject {
                 }
 
                 slid++;
+                hitHeight = crossY;
                 x = px;
                 z = pz;
                 flag(fl, flags);
@@ -561,6 +598,16 @@ public final class MoveObject {
 
     /** How many rooms a single step may pass through. */
     private static final int MAX_CROSSINGS = 16;
+
+    /** Whether the path from the old place to the new passes between a wall's ends. */
+    private boolean pathCrosses(FloorLine fl, int offX, int offZ, int lineX,
+                                int lineZ, int oldX, int oldZ) {
+        int moveX = x - oldX, moveZ = z - oldZ;
+        int startX = fl.x1 + offX - oldX, startZ = fl.z1 + offZ - oldZ;
+        return Fixed.mul(startX, moveZ) - Fixed.mul(startZ, moveX) <= 0
+                && Fixed.mul(startX + lineX, moveZ)
+                   - Fixed.mul(startZ + lineZ, moveX) >= 0;
+    }
 
     /** Leaves the mover's mark on a line, for the doors and lifts to find. */
     private void flag(FloorLine fl, int flags) {

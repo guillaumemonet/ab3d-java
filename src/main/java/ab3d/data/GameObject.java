@@ -48,7 +48,7 @@ public final class GameObject {
     public int widthScale, heightScale;
     public int slot, frame;
     /**
-     * True when the word at offset 12 is negative.
+     * True when the word at offset 12 is negative in the level as it is loaded.
      *
      * That word is a second zone number, written from {@code Roompt} as an
      * object enters play and set to {@code -1} when it leaves it. The records
@@ -56,7 +56,8 @@ public final class GameObject {
      * pool and the weapon in hand -- which sit after the placed objects and are
      * the same count in every level. {@code RotateObjectPts} tests it with
      * {@code tst.w 12(a4)} and skips the point entirely, so an object out of
-     * play costs nothing and cannot be drawn.
+     * play costs nothing and cannot be drawn. It tests the record as it then is:
+     * this field says nothing about a shot fired since.
      */
     public final boolean notInPlay;
     /**

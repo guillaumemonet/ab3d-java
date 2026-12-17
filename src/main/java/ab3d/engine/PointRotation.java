@@ -1,5 +1,7 @@
 package ab3d.engine;
 
+import ab3d.data.GameObject;
+
 /**
  * Turns the level's points into the viewer's frame and projects them.
  *
@@ -110,10 +112,15 @@ public final class PointRotation {
     /**
      * Whether the object sharing this point's index is out of play.
      *
+     * {@code tst.w 12(a4)}, asked every time: a shot's record is out of play when
+     * the level loads, and in it from the moment it is fired.
+     *
      * The pairing is positional: both lists are the same length in the shipped
      * levels and every record names its own index as its point.
      */
     private boolean notInPlay(int point) {
-        return point < s.level.objects.size() && s.level.objects.get(point).notInPlay;
+        return point < s.level.objects.size()
+                && s.level.data.s16(s.level.ptrObjects + point * GameObject.SIZE
+                                    + Obj.ZONE) < 0;
     }
 }

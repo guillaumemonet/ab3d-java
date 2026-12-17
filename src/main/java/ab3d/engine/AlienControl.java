@@ -1,5 +1,6 @@
 package ab3d.engine;
 
+import ab3d.data.FloorLine;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
 import ab3d.data.Zone;
@@ -80,40 +81,148 @@ public final class AlienControl {
     /** A place on the level's plan. */
     public record Position(int x, int z) {}
 
+    /** Somebody looking, or being looked at: a room, a storey, and a place in it. */
+    public record Spot(int zone, boolean inTop, int x, int z, int height) {}
+
+    /** The thing a record describes, as a place to look from or at. */
+    public Spot spotOf(int base) {
+        int pt = lv.data.s16(base + Obj.POINT);
+        boolean known = pt >= 0 && pt < lv.objectPointX.length;
+        return new Spot(lv.data.s16(base + Obj.ZONE),
+                        lv.data.u8(base + Obj.IN_TOP) != 0,
+                        known ? lv.objectPointX[pt] : 0,
+                        known ? lv.objectPointZ[pt] : 0,
+                        lv.data.s16(base + Obj.HEIGHT));
+    }
+
     /**
-     * {@code CanItBeSeen}: is the target's zone one this zone can see?
+     * {@code CanItBeSeen}: is there a clear line from one place to another?
      *
-     * Not a ray cast. The zone's own graphics list is the answer -- if the room
-     * the target stands in appears in the list of rooms this one draws, it can
-     * be seen -- and in the same room the only test is that both are on the same
-     * storey. The list holds graph numbers rather than zone numbers, so each one
-     * has to be resolved through its record's first word; the {@code worry} loop
-     * in jg.s uses the raw number instead, which is looser but only decides
-     * which objects are worth looking at.
+     * Three questions, cheapest first. The room looked at must be among those
+     * this room can draw. The line must pass inside every doorway post listed
+     * for that pair of rooms, which are the same posts that clip the picture.
+     * Then the line is followed from room to room, and at each way out it must
+     * pass under the lintel and over the sill -- so a shut door, a ledge or a
+     * raised lift hides what is behind it. In one room the only test is that
+     * both are on the same storey.
      *
-     * This matters to the player as much as to the enemy: {@code Player1Shot}
-     * will not aim at anything whose "sees player one" bit is clear, and that
-     * bit is set here. A thing that cannot see the player cannot be shot.
+     * This matters to the player as much as to the enemy: a shot is not aimed
+     * at anything that has not seen the player, and an explosion hurts only
+     * what it can see.
      */
-    public boolean canItBeSeen(int fromZone, int toZone, boolean fromTop,
-                               boolean toTop) {
-        if (fromZone < 0 || fromZone >= lv.zones.length) {
+    public boolean canItBeSeen(Spot from, Spot to) {
+        if (from.zone() < 0 || from.zone() >= lv.zones.length) {
             return false;
         }
-        if (fromZone == toZone) {
-            return fromTop == toTop;
+        if (from.zone() == to.zone()) {
+            return from.inTop() == to.inTop();
         }
-        Zone here = lv.zone(fromZone);
-        for (Zone.GraphEntry e : here.graphics) {
-            int g = e.graphNumber();
-            if (g < 0) {
+        Zone here = lv.zone(from.zone());
+        int entry = -1;
+        for (int i = 0; i < here.graphics.size() && entry < 0; i++) {
+            int graph = here.graphics.get(i).graphNumber();
+            if (graph < 0) {
                 break;
             }
-            if (zoneOfGraph(g) == toZone) {
-                return true;
+            if (zoneOfGraph(graph) == to.zone()) {
+                entry = i;
+            }
+        }
+        return entry >= 0 && betweenPosts(here.clipAt[entry], from, to)
+                && throughRooms(from, to);
+    }
+
+    /** {@code checklcliploop} and {@code checkrcliploop}. */
+    private boolean betweenPosts(int at, Spot from, Spot to) {
+        if (at < 0) {
+            return true;
+        }
+        int dx = (short) (to.x() - from.x()), dz = (short) (to.z() - from.z());
+        for (int side = 1; side >= -1; side -= 2) {
+            while (lv.clips.inRange(at * 2, 2) && lv.clips.s16(at * 2) >= 0) {
+                int post = lv.clips.s16(at * 2);
+                at++;
+                if (post >= lv.numPoints) {
+                    continue;
+                }
+                int turn = Fixed.mul(lv.pointZ[post] - from.z(), dx)
+                         - Fixed.mul(lv.pointX[post] - from.x(), dz);
+                if (turn * side <= 0) {
+                    return false;
+                }
+            }
+            at++;                                   // past the marker between them
+        }
+        return true;
+    }
+
+    /** {@code GoThroughZones}: the height of the line at each way out. */
+    private boolean throughRooms(Spot from, Spot to) {
+        int dx = (short) (to.x() - from.x()), dz = (short) (to.z() - from.z());
+        int rise = (short) (to.height() - from.height());
+        int zone = from.zone();
+        boolean top = from.inTop();
+        for (int rooms = 0; rooms < MAX_ROOMS; rooms++) {
+            Zone room = lv.zone(zone);
+            FloorLine exit = wayOut(room, from, dx, dz);
+            if (exit == null || exit.toZone < 0 || exit.toZone >= lv.zones.length) {
+                return false;
+            }
+            int beyond = Fixed.divide(
+                    Fixed.mul(to.z() - exit.z1, exit.dx)
+                    - Fixed.mul(to.x() - exit.x1, exit.dz), exit.length);
+            int before = Fixed.divide(
+                    Fixed.mul(from.x() - exit.x1, exit.dz)
+                    - Fixed.mul(from.z() - exit.z1, exit.dx), exit.length);
+            int across = (short) (beyond + before);
+            int up = across == 0 ? before
+                    : Fixed.divide(Fixed.mul(rise, before), across);
+            int height = (short) (up + from.height()) << 7;
+
+            if (height < (top ? room.upperRoofHeight : room.roofHeight)
+                    || height > (top ? room.upperFloorHeight : room.floorHeight)) {
+                return false;
+            }
+            zone = exit.toZone;
+            Zone next = lv.zone(zone);
+            if (height > next.floorHeight) {
+                return false;
+            }
+            top = height <= next.roofHeight;
+            if (top && (height > next.upperFloorHeight
+                        || height < next.upperRoofHeight)) {
+                return false;
+            }
+            if (zone == to.zone()) {
+                return top == to.inTop();
             }
         }
         return false;
+    }
+
+    /** {@code FindWayOut}: the side of a room the line leaves by. */
+    private FloorLine wayOut(Zone room, Spot from, int dx, int dz) {
+        for (int e : room.exitLines) {
+            if (e < 0 || e >= lv.floorLines.length) {
+                continue;
+            }
+            FloorLine line = lv.floorLine(e);
+            int x = line.x1 - from.x(), z = line.z1 - from.z();
+            if (Fixed.mul(z, dx) - Fixed.mul(x, dz) > 0
+                    && Fixed.mul(z + line.dz, dx) - Fixed.mul(x + line.dx, dz) < 0) {
+                return line;
+            }
+        }
+        return null;
+    }
+
+    /** More rooms than any line crosses, so that a bad level cannot loop for ever. */
+    private static final int MAX_ROOMS = 100;
+
+    /** How far it is, by the same integer square root the original takes. */
+    public static int distance(int dx, int dz) {
+        long square = (long) (short) dx * (short) dx + (long) (short) dz * (short) dz;
+        return square == 0 ? 0 : isqrt(square);
     }
 
     /** What {@code HeadTowardsAng} leaves behind it. */

@@ -187,6 +187,10 @@ public final class Engine {
         this.enemies.bullets = this.bullets;
         this.enemies.guns = this.gunData;
         this.enemies.sine = this.sine;
+        this.lights = new Lights(level, brightAnim);
+        this.between = new Between(level);
+        this.enemies.lights = this.lights;
+        this.bullets.lights = this.lights;
         this.barrel = new Barrel(level, this.alienControl, this.bullets);
         this.objectHandler.barrel = this.barrel;
         this.gasPipe = new GasPipe(level, this.bullets, this.sine);
@@ -194,6 +198,7 @@ public final class Engine {
         this.robot = new Robot(level, this.alienControl, new MoveObject(level),
                                this.sine, new Enemy.Rand());
         this.robot.bullets = this.bullets;
+        this.robot.lights = this.lights;
         this.robot.guns = this.gunData;
         this.objectHandler.robot = this.robot;
         this.closeRoom = new CloseRoom(level);
@@ -211,6 +216,55 @@ public final class Engine {
      * master.s only has.
      */
     public boolean gouraudFloor = true;
+    /** How bright each room and corner is this pass. */
+    public final Lights lights;
+    private final Between between;
+    /** Whether the caller marks the passes of the game with {@link #startPass}. */
+    private boolean paced;
+    /** Ticks of the pass before this one, which the gun's picture has been up for. */
+    private int lastPass;
+    /**
+     * How far between the last pass and the next to show things, from nought to
+     * one; one is where the last pass left them.
+     */
+    public double part = 1;
+    /** {@code PLR1_height}: from the player's eye to their feet. */
+    public int playerHeight = 12 * 1024;
+    /** Where the player was at the last pass. */
+    private int lastPlayerX, lastPlayerZ;
+    private boolean playerSeen;
+
+    /**
+     * Begins one pass of the original's main loop.
+     *
+     * The original does everything once for each picture it draws, and on the
+     * machine it was written for that took several ticks of the screen. Movement
+     * and timers go by the ticks, but a good deal goes by the pass: the pictures
+     * of an explosion, the walk of the enemies, the lights and the water. Called
+     * at every picture of a fast machine they would all race, so the caller says
+     * when a pass begins, and may draw as often as it likes in between. A caller
+     * that never calls this gets a pass for every picture.
+     */
+    public void startPass(int ticks) {
+        if (!paced) {
+            paced = true;
+        } else {
+            shot.ageGunFrame(lastPass);
+            gunFrame = shot.gunFrame;
+        }
+        lastPass = ticks;
+        animate();
+        between.remember();
+    }
+
+    /** What moves on by one with every pass, whatever its length. */
+    private void animate() {
+        wtan = (wtan + 640) & 8191;            // add.w #640,wtan / and.w #8191
+        waterOff = (waterOff + 1) & 63;        // add.w #1,wateroff / and.w #63
+        brightAnim.tick();                     // bsr brightanim, once a frame
+        lights.refresh();                      // doallz
+    }
+
     /** {@code wtan}: the water ripple phase, advanced once a frame. */
     public int wtan;
     /** {@code PLR1_GunSelected} and {@code PLR1_GunFrame}. */
@@ -295,6 +349,14 @@ public final class Engine {
         // carry where they are before anything moves.
         placePlayer(px, pz, py, viewerZone, inTop);
         objectHandler.frames = Math.max(1, frames);
+        // XDIFF1 and ZDIFF1: sixteenths of a unit a tick
+        bullets.playerSpeedX = !playerSeen ? 0
+                : Fixed.divide((px - lastPlayerX) << 4, objectHandler.frames);
+        bullets.playerSpeedZ = !playerSeen ? 0
+                : Fixed.divide((pz - lastPlayerZ) << 4, objectHandler.frames);
+        lastPlayerX = px;
+        lastPlayerZ = pz;
+        playerSeen = true;
         objectHandler.playerY = py;
         enemies.tickWalk();                      // move.l (a0)+,alframe
         objectHandler.sinval = sine.sin(angle);
@@ -316,6 +378,9 @@ public final class Engine {
         int hurt = enemies.playerDamage + playerRecordDamage();
         enemies.playerDamage = 0;                  // move.b #0,damagetaken(a0)
         hitFlash = hurt != 0;
+        if (hitFlash) {
+            objectHandler.sound.play(Sound.PANT, 0, 0, 100, 0xfb, false);
+        }
         return Math.max(0, energy - hurt);
     }
 
@@ -345,7 +410,8 @@ public final class Engine {
         lv.data.setS16(base + Obj.ZONE, zone);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
         lv.data.setU8(base + Obj.IN_TOP, inTop ? 0xff : 0);
-        lv.data.setS16(base + Obj.HEIGHT, (short) (py >> 7));
+        // the middle of the body, not the eye: p1_yoff + p1_height/2
+        lv.data.setS16(base + Obj.HEIGHT, (short) ((py + (playerHeight >> 1)) >> 7));
         lv.data.setU8(base + Obj.NUM_LIVES,
                       Math.max(1, objectHandler.energy) & 0xff);
     }
@@ -428,9 +494,9 @@ public final class Engine {
         objectsSeen = 0;
         rejects.clear();
         s.angpos = angle & 8191;               // move.w d0,angpos
-        wtan = (wtan + 640) & 8191;            // add.w #640,wtan / and.w #8191
-        waterOff = (waterOff + 1) & 63;        // add.w #1,wateroff / and.w #63
-        brightAnim.tick();                     // bsr brightanim, once a frame
+        if (!paced) {
+            animate();
+        }
         java.util.Arrays.fill(s.screen, (short) 0);
 
         s.xoff = x;
@@ -455,12 +521,10 @@ public final class Engine {
         s.xwobXoff = Fixed.mul(s.sinval, sway) >> 23;
         s.xwobZoff = -(Fixed.mul(s.cosval, sway) >> 23);
 
-        // doneallz: rebuild CurrentPointBrights for this frame and this storey
-        if (s.currentPointBright == null) {
-            s.currentPointBright = new int[lv.numPoints];
-        }
-        for (int i = 0; i < lv.numPoints; i++) {
-            s.currentPointBright[i] = brightAnim.resolvePoint(lv.pointBrightRaw[i]);
+        s.currentPointBright = lights.points;
+        boolean moved = paced && part < 1;
+        if (moved) {
+            between.show(part);
         }
 
         Zone here = lv.zone(zoneIndex);
@@ -547,6 +611,10 @@ public final class Engine {
             }
         }
 
+        if (moved) {
+            between.putBack();
+        }
+
         // jumpoutofrooms: the weapon goes on last, over everything
         if (!noGun) {
             if (hd != null) {
@@ -556,8 +624,10 @@ public final class Engine {
             }
             // NOGUNLOOK: the frame counts down after the draw, not before, so a
             // shot shows its first frame in the frame it was fired
-            shot.ageGunFrame(1);
-            gunFrame = shot.gunFrame;
+            if (!paced) {
+                shot.ageGunFrame(1);
+                gunFrame = shot.gunFrame;
+            }
             gunPixels = gun.pixelsWritten;
         } else {
             gunPixels = 0;
@@ -689,7 +759,7 @@ public final class Engine {
                 ? lv.zone(s.currZone) : null;
         // doallz: the word may name an animation rather than be a number
         s.zoneBright = zone == null ? 0
-                : brightAnim.resolve(upper ? zone.upperBrightness : zone.brightness);
+                : lights.of(s.currZone, upper);
         // TOPOFROOM / BOTOFROOM: the part of the room this pass draws
         if (zone != null) {
             s.topOfRoom = upper ? zone.upperRoofHeight : zone.roofHeight;
