@@ -7,7 +7,7 @@ import ab3d.data.SineTable;
 import ab3d.data.Zone;
 import ab3d.engine.EngineState;
 import ab3d.engine.PolyLoop;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 import ab3d.engine.WallDraw;
 
 import java.util.TreeMap;
@@ -28,7 +28,7 @@ public final class WallCheck {
         SineTable sine = SineTable.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         WallDraw wd = new WallDraw(st);
         BinReader g = lv.graphics.data;
 
@@ -52,7 +52,7 @@ public final class WallCheck {
             st.sinval = sine.sin(0);
             st.cosval = sine.cos(0);
             st.xwobble = 0;
-            rot.rotateLevelPts(zone.points);
+            rot.rotateLevelPoints(zone.points);
 
             int offset = g.s32(lv.graphics.zoneGraphOffsetsOffset + zi * 8);
             if (offset <= 0 || !g.inRange(offset, 4)) {

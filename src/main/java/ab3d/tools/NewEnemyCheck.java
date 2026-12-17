@@ -4,7 +4,7 @@ import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.Level;
 import ab3d.engine.Enemy;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.GasPipe;
 import ab3d.engine.Obj;
 import ab3d.engine.ObjectHandler;
@@ -48,7 +48,7 @@ public final class NewEnemyCheck {
     /** One enemy shot, one frame: how far did it go? */
     private static void shotSpeed(GameData game, String name) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         int zone = lv.startZone;
         int x = lv.startX, z = lv.startZ;
         int y = lv.zone(zone).floorHeight - 50 * 128;
@@ -88,7 +88,7 @@ public final class NewEnemyCheck {
     private static void live(GameData game, String name, int type, String what)
             throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         int base = find(lv, type);
         if (base < 0) {
             System.out.println(what + ": none in " + name);

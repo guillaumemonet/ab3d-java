@@ -9,7 +9,7 @@ import ab3d.data.SpriteSheet;
 import ab3d.data.Zone;
 import ab3d.engine.BitMapObj;
 import ab3d.engine.EngineState;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 /** Prints the working values of the first sprite that draws columns but no pixels. */
 public final class ObjProbe {
@@ -20,7 +20,7 @@ public final class ObjProbe {
         SineTable sine = SineTable.load(game);
         SpriteBank bank = new SpriteBank(game);
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         BitMapObj bm = new BitMapObj(st, bank, game);
 
         int shown = 0;
@@ -42,7 +42,7 @@ public final class ObjProbe {
             for (int a = 0; a < 4096 && shown < 3; a += 512) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateObjectPts();
+                rot.rotateObjectPoints();
                 for (GameObject o : lv.objects) {
                     if (o.zone != zi || o.inUpperStorey || !o.isSprite()) {
                         continue;
@@ -81,10 +81,10 @@ public final class ObjProbe {
                     }
                     System.out.printf("   sheet under it: %d of %d opaque%n", opaque, tried);
                     StringBuilder sb = new StringBuilder("   rows visited:");
-                    int d1 = bm.lastStartRow;
+                    int row = bm.lastStartRow;
                     for (int r = 0; r < Math.min(bm.lastRows, 12); r++) {
-                        sb.append(' ').append(d1);
-                        d1 += bm.lastVert >> 16;
+                        sb.append(' ').append(row);
+                        row += bm.lastVert >> 16;
                     }
                     System.out.println(sb);
                     shown++;

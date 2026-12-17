@@ -1,7 +1,6 @@
 package ab3d.engine;
 
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
  * {@code ItsABarrel}, from source/anims: thirteen of them across the levels.
@@ -63,14 +62,14 @@ public final class Barrel {
             // add.w #$404,6(a0): the burst grows in the world, four units each
             // way a frame -- the scale word, not the brightness two bytes ahead
             lv.data.setS16(base + Obj.SCALE,
-                           M68k.w(lv.data.s16(base + Obj.SCALE) + GROW));
-            int d0 = lv.data.s16(base + Obj.FRAME) + 1;
-            if (d0 == BURST_FRAMES) {
+                           (short) (lv.data.s16(base + Obj.SCALE) + GROW));
+            int frame = lv.data.s16(base + Obj.FRAME) + 1;
+            if (frame == BURST_FRAMES) {
                 lv.data.setS16(base + Obj.ZONE, -1);
                 lv.data.setS16(base + Obj.GRAPHIC_ROOM, -1);
                 return;
             }
-            lv.data.setS16(base + Obj.FRAME, d0);
+            lv.data.setS16(base + Obj.FRAME, frame);
             return;
         }
 
@@ -81,7 +80,7 @@ public final class Barrel {
         boolean inTop = lv.data.u8(base + Obj.IN_TOP) != 0;
         int floor = inTop ? lv.zone(zone).upperFloorHeight
                           : lv.zone(zone).floorHeight;
-        lv.data.setS16(base + Obj.HEIGHT, M68k.w((floor >> 7) - STAND_OFF));
+        lv.data.setS16(base + Obj.HEIGHT, (short) ((floor >> 7) - STAND_OFF));
 
         int hurt = lv.data.u8(base + Obj.DAMAGE_TAKEN);
         if (hurt != 0) {

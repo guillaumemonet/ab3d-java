@@ -4,7 +4,7 @@ import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Player;
 
 import javax.imageio.ImageIO;
@@ -25,7 +25,7 @@ public final class WalkProbe {
         int steps = args.length > 2 ? Integer.parseInt(args[2]) : 30;
         SineTable sine = SineTable.load(game);
 
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
         EngineState st = f.state();
         Player p = new Player(lv);
         p.camera.angle = angle;

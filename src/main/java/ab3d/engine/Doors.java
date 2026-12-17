@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.BinReader;
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -146,30 +145,21 @@ public final class Doors {
      */
     public void update(int frames, boolean spaceTapped, int conditions) {
         for (Door d : doors) {
-            int d0 = d.bottom;
-            int d1 = d.top;
-            int d3 = d.height;
-            int d2 = d.speed;
+            int height = (short) (d.height + Fixed.mul(d.speed, Math.max(1, frames)));
+            int speed = d.speed;
 
-            // muls TempFrames,d2 / add.w d2,d3
-            d3 = M68k.w(d3 + M68k.muls(d2, Math.max(1, frames)));
-            d2 = d.speed;
-
-            boolean closed = d0 <= d3;            // sle doorclosed
-            if (d0 <= d3) {                       // bgt nolower
-                d2 = 0;
+            boolean closed = height >= d.bottom;
+            boolean open = height <= d.top;
+            if (closed || open) {
+                speed = 0;
             }
-            boolean open = d1 >= d3;              // sge dooropen
-            if (d1 >= d3) {                       // blt noraise
-                d2 = 0;
-                d3 = d1;
+            if (open) {
+                height = d.top;                   // only this end is held to
             }
+            d.height = height;
+            g.setS16(d.at + 4, height);
 
-            d.height = d3;
-            g.setS16(d.at + 4, d3);               // move.w d3,(a0)+
-
-            // and.w Conditions,d2 / cmp.w -2(a0),d2 / beq satisfied: every bit
-            // the record asks for must already be set, or the door ignores its
+            // Every bit the record asks for must already be set, or the door ignores its
             // trigger entirely. Nine doors in level_a wait on one, so skipping
             // this makes locked doors open on a touch.
             boolean satisfied = (d.conditions & conditions) == d.conditions;
@@ -185,7 +175,7 @@ public final class Doors {
                 mask = openMask(d.trigger, spaceTapped);
                 newSpeed = OPEN_SPEED;
             } else {
-                mask = 0;                         // mid-travel: move.w #0,d1
+                mask = 0;                         // mid-travel
                 newSpeed = 0;
             }
             if (!satisfied) {
@@ -202,24 +192,24 @@ public final class Doors {
                 int flagAt = lv.floorLine(line).offset + 14;
                 int flags = lv.data.s16(flagAt);
                 // The unsatisfied path clears the word instead of writing the
-                // always-matching bit: move.w #0,14(a4) against move.w #$8000
+                // always-matching bit
                 lv.data.setS16(flagAt, satisfied ? RESET : 0);
                 if ((flags & mask) != 0) {
                     hit = true;
                 }
             }
             if (hit) {
-                d2 = newSpeed;                    // move.w d7,(a5)
+                speed = newSpeed;
             }
-            d.speed = d2;
-            g.setS16(d.at + 6, d2);
+            d.speed = speed;
+            g.setS16(d.at + 6, speed);
 
-            apply(d, d3);
+            apply(d, height);
         }
     }
 
     /**
-     * {@code asr.w #2,d3 / muls #256,d3 / move.l d3,6(a1)} and the wall patches.
+     * Writes a door's height where the drawing and the movement read it.
      *
      * The roof is the height shifted down two and scaled by 256, the door's own
      * face takes the height as a texture offset, and every wall in the list has
@@ -227,21 +217,20 @@ public final class Doors {
      * it down.
      */
     private void apply(Door d, int height) {
-        int d3 = M68k.asrW(height, 2);
-        int d0 = M68k.w(M68k.aslW(d3, 2));
+        int offset = height & ~3;
         if (d.facePtr > 0) {
-            g.setS16(d.facePtr + 2, d0);          // move.w d0,2(a1)
+            g.setS16(d.facePtr + 2, offset);
         }
-        int roof = M68k.muls(d3, 256);
+        int roof = (height >> 2) * 256;
         if (d.zone >= 0 && d.zone < lv.zones.length) {
-            lv.data.setS32(lv.zone(d.zone).offset + 6, roof);   // move.l d3,6(a1)
+            lv.data.setS32(lv.zone(d.zone).offset + 6, roof);
             lv.zone(d.zone).roofHeight = roof;
         }
-        int texOff = M68k.w(-d0) & 255;           // neg.w d0 / and.w #255,d0
+        int texOff = -offset & 255;
         for (int[] w : d.walls) {
             if (w[1] > 0) {
-                g.setS32(w[1] + 10, w[2] + texOff);   // move.l a2,10(a1)
-                g.setS32(w[1] + 24, roof);            // move.l d3,24(a1)
+                g.setS32(w[1] + 10, w[2] + texOff);
+                g.setS32(w[1] + 24, roof);
             }
         }
     }

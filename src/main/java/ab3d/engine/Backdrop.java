@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.GameData;
 import ab3d.data.SbDepacker;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -50,7 +49,7 @@ public final class Backdrop {
      * Draws the backdrop for one view angle.
      *
      * @param angle the sine table's angle, 8192 to the turn here rather than the
-     *              4096 the projection uses -- {@code and.w #8191,d5}
+     *              4096 the projection uses
      */
     public void draw(int angle) {
         pixelsWritten = 0;
@@ -58,15 +57,12 @@ public final class Backdrop {
             return;
         }
 
-        // muls #432,d5 / divs #8192,d5: the angle becomes a column
-        int d5 = M68k.w(angle) & 8191;
-        int column = M68k.w(M68k.divsQuotient(M68k.muls(d5, WIDTH), 8192));
+        int column = (angle & 8191) * WIDTH / 8192;
 
         for (int c = 0; c < CHUNKS * PER_CHUNK; c++) {
             int src = Math.floorMod(column + c, WIDTH) * HEIGHT * 2;
             int at = s.rowStart(TOP_ROW) + EngineState.columnWord(c);
             for (int r = 0; r < HEIGHT; r += 2) {
-                // move.l (a1)+,d0: the high word is the upper row of the pair
                 int hi = ((picture[src] & 0xff) << 8) | (picture[src + 1] & 0xff);
                 int lo = ((picture[src + 2] & 0xff) << 8) | (picture[src + 3] & 0xff);
                 src += 4;

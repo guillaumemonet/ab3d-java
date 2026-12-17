@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /** Finds columns that come out much darker than their neighbours. */
 public final class BarProbe {
@@ -12,7 +12,7 @@ public final class BarProbe {
         GameData game = GameData.fromSystemProperty();
         Level lv = Level.load(game, args.length > 0 ? args[0] : "level_c");
         int angle = args.length > 1 ? Integer.parseInt(args[1]) : 1536;
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
         EngineState st = f.state();
         f.render(lv.startZone, lv.startX, lv.startZ,
                  lv.zone(lv.startZone).floorHeight - 12 * 1024, angle);

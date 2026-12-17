@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -20,7 +20,7 @@ public final class FrameTool {
         out.mkdirs();
 
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         EngineState st = frame.state();
 
         int zone = lv.startZone;

@@ -185,7 +185,7 @@ public final class ShippedExe {
     }
 
     // ------------------------------------------------------------------
-    // the decruncher, register for register
+    // the decruncher
 
     private static final int[] MASK = {
         0, 0x0001, 0x0003, 0x0007, 0x000f, 0x001f, 0x003f, 0x007f, 0x00ff,
@@ -193,7 +193,10 @@ public final class ShippedExe {
     };
 
     private byte[] buf0;
-    private int a2, d6, d7;
+    /** Where the stream is read from, going down. */
+    private int in;
+    /** The bits read and not yet used, low first, and how many are left in the word. */
+    private int window, held;
 
     /**
      * Unpacks in place, backwards: the stream is read from its end down, the
@@ -202,91 +205,90 @@ public final class ShippedExe {
     static void decrunch(byte[] buf, int start, int unpacked, int packed) {
         ShippedExe s = new ShippedExe(null);
         s.buf0 = buf;
-        int a5 = start;
-        int a1 = start + unpacked;
-        s.a2 = start + packed;
-        s.a2 -= 2;
-        int d0 = be16(buf, s.a2);                  // move.w -(a2),d0
-        s.a2 -= 4;
-        s.d6 = be32(buf, s.a2);                    // move.l -(a2),d6
-        s.d6 >>>= (16 - d0);                       // lsr.l d7,d6
-        s.d7 = d0;
-        while (a1 > a5) {
-            int d4;
+        int out = start + unpacked;
+        s.in = start + packed;
+        s.in -= 2;
+        int spare = be16(buf, s.in);
+        s.in -= 4;
+        s.window = be32(buf, s.in);
+        s.window >>>= (16 - spare);
+        s.held = spare;
+        while (out > start) {
+            int run;
             if (s.bit()) {
-                d4 = 0;                            // one literal
+                run = 0;                            // one literal
             } else {
-                int d1;
+                int width;
                 if (!s.bit()) {
-                    d1 = 1; d4 = 1;
+                    width = 1; run = 1;
                 } else if (!s.bit()) {
-                    d1 = 2; d4 = 3;
+                    width = 2; run = 3;
                 } else if (!s.bit()) {
-                    d1 = 4; d4 = 7;
+                    width = 4; run = 7;
                 } else {
-                    d1 = 8; d4 = 0x17;
+                    width = 8; run = 0x17;
                 }
-                d4 += s.bits(d1);
-                if (d4 == 0x16) {
+                run += s.bits(width);
+                if (run == 0x16) {
                     // a long run of literals
-                    d4 = 14;
-                    d1 = s.bit() ? 5 : 14;
-                    d4 += s.bits(d1);
+                    run = 14;
+                    width = s.bit() ? 5 : 14;
+                    run += s.bits(width);
                 } else {
-                    if (d4 > 0x16) {
-                        d4--;
+                    if (run > 0x16) {
+                        run--;
                     }
-                    int d2;
+                    int base;
                     if (!s.bit()) {
-                        d1 = 9; d2 = 0x20;
+                        width = 9; base = 0x20;
                     } else if (!s.bit()) {
-                        d1 = 5; d2 = 0;
+                        width = 5; base = 0;
                     } else {
-                        d1 = 14; d2 = 0x220;
+                        width = 14; base = 0x220;
                     }
-                    int off = (short) (s.bits(d1) + d2);
-                    int a3 = a1 + off;
-                    for (int i = 0; i <= d4; i++) {    // dbra d4
-                        buf[--a1] = buf[--a3];
+                    int off = (short) (s.bits(width) + base);
+                    int from = out + off;
+                    for (int i = 0; i <= run; i++) {
+                        buf[--out] = buf[--from];
                     }
                     continue;
                 }
             }
-            for (int i = 0; i <= d4; i++) {
-                buf[--a1] = (byte) s.bits(8);
+            for (int i = 0; i <= run; i++) {
+                buf[--out] = (byte) s.bits(8);
             }
         }
     }
 
-    /** {@code bsr $aa}: one bit, the carry. */
+    /** One bit. */
     private boolean bit() {
-        d7 = (d7 - 1) & 0xffff;
-        if (d7 != 0) {
-            boolean c = (d6 & 1) != 0;
-            d6 >>>= 1;
+        held = (held - 1) & 0xffff;
+        if (held != 0) {
+            boolean c = (window & 1) != 0;
+            window >>>= 1;
             return c;
         }
-        d7 = 16;
-        boolean c = (d6 & 1) != 0;                 // lsr.w #1,d0 on the old low word
-        d6 >>>= 1;
-        a2 -= 2;
-        d6 = (be16(buf0, a2) << 16) | (d6 & 0xffff);   // swap / move.w -(a2),d6 / swap
+        held = 16;
+        boolean c = (window & 1) != 0;
+        window >>>= 1;
+        in -= 2;
+        window = (be16(buf0, in) << 16) | (window & 0xffff);
         return c;
     }
 
-    /** {@code bsr $c2}: {@code n} bits, low first. */
+    /** {@code n} bits, low first. */
     private int bits(int n) {
-        int d0 = d6 & 0xffff;
-        d6 >>>= n;
-        d7 = (short) (d7 - n);
-        if (d7 <= 0) {
-            d7 += 16;
-            d6 = Integer.rotateRight(d6, d7);
-            a2 -= 2;
-            d6 = (d6 & 0xffff0000) | be16(buf0, a2);
-            d6 = Integer.rotateLeft(d6, d7);
+        int low = window & 0xffff;
+        window >>>= n;
+        held = (short) (held - n);
+        if (held <= 0) {
+            held += 16;
+            window = Integer.rotateRight(window, held);
+            in -= 2;
+            window = (window & 0xffff0000) | be16(buf0, in);
+            window = Integer.rotateLeft(window, held);
         }
-        return d0 & MASK[n];
+        return low & MASK[n];
     }
 
     private static int be16(byte[] b, int at) {

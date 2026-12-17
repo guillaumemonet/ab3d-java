@@ -1,7 +1,6 @@
 package ab3d.engine;
 
 import ab3d.data.GameObject;
-import ab3d.m68k.M68k;
 
 import java.util.List;
 
@@ -37,6 +36,9 @@ public final class ObjDraw {
     /** {@code depthtable}: depth and object index, nearest last. */
     private final int[] sortedDepth = new int[MAX_SORTED];
     private final int[] sortedIndex = new int[MAX_SORTED];
+
+    /** Draws them finer instead, when there is one. */
+    HdView hd;
 
     /** {@code ty3d} and {@code by3d}, the room part in force. */
     public int ty3d, by3d;
@@ -92,8 +94,7 @@ public final class ObjDraw {
         drawn = 0;
         pixelsWritten = 0;
 
-        // move.w rightclip,d0 / sub.w leftclip,d0 / subq #1,d0 / ble
-        if (M68k.w(s.rightClip - s.leftClip) - 1 <= 0) {
+        if (s.rightClip - s.leftClip <= 1) {
             return;
         }
 
@@ -106,15 +107,12 @@ public final class ObjDraw {
         // insertanobj
         for (int i = 0; i < objects.size(); i++) {
             GameObject o = objects.get(i);
-            // move.w (a1),d1 / blt sortedall
             if (o.pointIndex < 0) {
                 break;
             }
-            // cmp.w currzone,d2 / bne notinthiszone
             if (o.zone != currZone) {
                 continue;
             }
-            // move.b DOUPPER,d4 / eor.b d3,d4 / bne notinthiszone
             if (o.inUpperStorey != doUpper) {
                 continue;
             }
@@ -131,7 +129,13 @@ public final class ObjDraw {
                 break;                          // ble doneallinfront
             }
             GameObject o = objects.get(sortedIndex[i]);
-            // cmp.b #$ff,6(a0) / bne BitMapObj: a width scale of $ff is not a
+            if (hd != null) {
+                if (o.isSprite() ? hd.sprite(o, ty3d, by3d) : hd.model(o, facingOf(o))) {
+                    drawn++;
+                }
+                continue;
+            }
+            // a width scale of $ff is not a
             // scale at all, it is the mark of a model
             if (!o.isSprite()) {
                 if (poly != null && poly.draw(o, facingOf(o), ty3d, by3d)) {
@@ -158,7 +162,7 @@ public final class ObjDraw {
     private void insert(int depth, int index) {
         int at = 0;
         while (at < MAX_SORTED && depth < sortedDepth[at]) {
-            at++;                               // cmp.w (a4),d1 / blt stillinfront
+            at++;
         }
         if (at >= MAX_SORTED) {
             dropped++;

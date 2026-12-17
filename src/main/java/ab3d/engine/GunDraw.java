@@ -26,7 +26,7 @@ public final class GunDraw {
     /** {@code DRAWCHUNK} is called three times with 32 columns each. */
     private static final int CHUNKS = 3, PER_CHUNK = 32;
     /** {@code move.w #78,d3 / sub.w d7,d3}: the last row a column reaches. */
-    private static final int LAST_ROW = 78;
+    static final int LAST_ROW = 78;
 
 
     private final EngineState s;

@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /** Runs the door routine and shows a door opening and closing again. */
 public final class DoorProbe {
@@ -11,7 +11,7 @@ public final class DoorProbe {
     public static void main(String[] args) throws Exception {
         GameData game = GameData.fromSystemProperty();
         Level lv = Level.load(game, args.length > 0 ? args[0] : "level_c");
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
         if (f.doors.doors.isEmpty()) {
             System.out.println("no doors");
             return;

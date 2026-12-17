@@ -37,6 +37,9 @@ tasks.named('run') {
     if (System.getProperty('ab3d.disk') != null) {
         systemProperty 'ab3d.disk', System.getProperty('ab3d.disk')
     }
+    if (System.getProperty('ab3d.res') != null) {
+        systemProperty 'ab3d.res', System.getProperty('ab3d.res')
+    }
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }

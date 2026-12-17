@@ -131,27 +131,27 @@ public final class Noise implements ab3d.engine.Sound {
 
         // dontworry: how loud, from the distance
         long sq = (long) x * x + (long) z * z;
-        int d3 = MAX_VOLUME;
+        int right = MAX_VOLUME;
         int dist = 1;
         if (sq != 0) {
             dist = isqrt(sq);
             long v = Math.min(HEADROOM, (long) volume << 6);
             int div = (dist >> 2) + 1;               // asr.w #2,d0 / addq #1,d0
-            d3 = (int) (v / div);
-            if (d3 > MAX_VOLUME) {
-                d3 = MAX_VOLUME;
+            right = (int) (v / div);
+            if (right > MAX_VOLUME) {
+                right = MAX_VOLUME;
             }
         }
 
         // and how it splits: the sideways offset takes from one side
-        int d4 = d3;
-        int d2 = (dist << 3) == 0 ? 0 : (d3 * x) / (dist << 3);
-        if (d2 > 0) {
-            d3 = Math.max(0, d3 - d2);               // quietleft
+        int left = right;
+        int shift = (dist << 3) == 0 ? 0 : (right * x) / (dist << 3);
+        if (shift > 0) {
+            right = Math.max(0, right - shift);               // quietleft
         } else {
-            d4 = Math.max(0, d4 + d2);
+            left = Math.max(0, left + shift);
         }
-        if (d3 == 0 && d4 == 0) {
+        if (right == 0 && left == 0) {
             return;
         }
 
@@ -171,7 +171,7 @@ public final class Noise implements ab3d.engine.Sound {
                     worst = v;
                 }
             }
-            if (worst.left + worst.right >= d3 + d4) {
+            if (worst.left + worst.right >= right + left) {
                 noRoom++;
                 return;
             }
@@ -180,8 +180,8 @@ public final class Noise implements ab3d.engine.Sound {
         synchronized (this) {
             free.data = samples.get(sample).data();
             free.at = 0;
-            free.left = d4;
-            free.right = d3;
+            free.left = left;
+            free.right = right;
             free.id = id;
         }
         played++;
@@ -193,15 +193,15 @@ public final class Noise implements ab3d.engine.Sound {
         while (top > 0 && (a & (1L << top)) == 0) {
             top--;
         }
-        int d0 = 1 << (top >> 1);
+        int root = 1 << (top >> 1);
         for (int i = 0; i < 2; i++) {
-            long d3 = ((long) d0 * d0 - a) / 2 / d0;
-            d0 -= (int) d3;
-            if (d0 <= 0) {
-                d0 = 1;
+            long over = ((long) root * root - a) / 2 / root;
+            root -= (int) over;
+            if (root <= 0) {
+                root = 1;
             }
         }
-        return d0;
+        return root;
     }
 
     /** Adds the voices together and hands the result to the card. */

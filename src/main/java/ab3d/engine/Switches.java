@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.BinReader;
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -116,7 +115,7 @@ public final class Switches {
             if (!sw.auto || !sw.on) {
                 continue;                          // tst.b 2(a0) / tst.b 10(a0)
             }
-            int step = M68k.w(Math.max(1, frames) * 4);   // add.w d1,d1 twice
+            int step = (short) (Math.max(1, frames) * 4);   // add.w d1,d1 twice
             sw.timer = (sw.timer - step) & 0xff;   // sub.b d1,3(a0)
             g.setS16(sw.at + 2, (sw.auto ? 0x100 : 0) | (sw.timer & 0xff));
             if (sw.timer != 0) {
@@ -141,10 +140,10 @@ public final class Switches {
         if (i < 0 || i + 1 >= lv.numPoints) {
             return false;
         }
-        int mx = M68k.asrW(M68k.w(lv.pointX[i] + lv.pointX[i + 1]), 1);
-        int mz = M68k.asrW(M68k.w(lv.pointZ[i] + lv.pointZ[i + 1]), 1);
-        long dx = M68k.w(mx - px);
-        long dz = M68k.w(mz - pz);
+        int mx = (short) (lv.pointX[i] + lv.pointX[i + 1]) >> 1;
+        int mz = (short) (lv.pointZ[i] + lv.pointZ[i + 1]) >> 1;
+        long dx = (short) (mx - px);
+        long dz = (short) (mz - pz);
         return dx * dx + dz * dz < (long) REACH * REACH;
     }
 

@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
-import ab3d.m68k.M68k;
+import ab3d.engine.Fixed;
 
 /**
  * Checks the floor's world walk against the same walk in floating point.
@@ -37,29 +37,19 @@ public final class FloorWalkCheck {
             int sinv = sine.sin(a), cosv = sine.cos(a);
             double s = sinv / 32768.0, c = cosv / 32768.0;
             for (int row = 10; row <= 30; row += 10) {
-                int d0 = ypos / row;                       // divs d0 -> depth
-                int d1 = M68k.muls(d0, cosv);
-                int d2 = -M68k.muls(d0, sinv);
-
-                int d3 = d1;
-                int d6 = M68k.asrL(d3, 1);
-                int d5 = d1;
-                d3 = M68k.asrL(d3 + d6, 1);
-                int d4 = d2;
-                d6 = M68k.asrL(d4, 1);
-                d6 = d4 + d6;
-                d4 = -(d4 + d3);
-                d6 = M68k.asrL(d6, 1);
-                d5 = d5 - d6;
-                d4 += xoff << 16;
-                d5 += zoff << 16;
-
-                int eu = (M68k.swap(d4) & 0xffff) & 63;
-                int ev = (M68k.w(M68k.asrL(d5, 8)) & (63 * 256)) >> 8;
+                int depth = ypos / row;
+                int acrossX = Fixed.mul(depth, cosv);
+                int acrossZ = -Fixed.mul(depth, sinv);
+                int startX = -(acrossZ + ((acrossX + (acrossX >> 1)) >> 1))
+                           + (xoff << 16);
+                int startZ = acrossX - ((acrossZ + (acrossZ >> 1)) >> 1)
+                           + (zoff << 16);
+                int eu = (startX >> 16) & 63;
+                int ev = (startZ >> 16) & 63;
 
                 // The same point in floating point: the engine's depth is twice
                 // the true distance, and column 0 sits 48/64 of it to the left.
-                double z = d0 / 2.0;
+                double z = depth / 2.0;
                 double wx = xoff + z * s - 0.75 * z * c;
                 double wz = zoff + z * c + 0.75 * z * s;
                 int fu = ((int) Math.floor(wx)) & 63;
@@ -72,24 +62,12 @@ public final class FloorWalkCheck {
                 es.sxoff = xoff << 16;
                 es.szoff = zoff << 16;
                 ab3d.engine.FloorDraw fd = new ab3d.engine.FloorDraw(es);
-                ab3d.engine.FloorDraw.RowWalk w = fd.rowWalk(d0, 0, 0);
-                int acc = w.acc;
-                int frac = w.frac;
-                boolean cy = false;
+                ab3d.engine.FloorDraw.RowWalk w = fd.rowWalk(depth, 0, 0);
                 int cols = COLS;
                 for (int k = 0; k < cols; k++) {
-                    acc = M68k.setW(acc, M68k.w(acc) & 0x3f3f);
-                    int sum2 = M68k.uw(frac) + M68k.uw(w.fracStep);
-                    frac = M68k.setW(frac, sum2);
-                    long tot = (acc & 0xffffffffL)
-                             + ((cy ? w.stepPlus : w.step) & 0xffffffffL)
-                             + (sum2 >>> 16);
-                    cy = (tot >>> 32) != 0;
-                    acc = (int) tot;
+                    w.step();
                 }
-                acc = M68k.setW(acc, M68k.w(acc) & 0x3f3f);
-                int wu = M68k.uw(acc) & 63;
-                int wv = (M68k.uw(acc) >> 8) & 63;
+                int wu = w.u(), wv = w.v();
                 double kx = wx + cols * (z / 64.0) * c;
                 double kz = wz - cols * (z / 64.0) * s;
                 int wfu = ((int) Math.floor(kx)) & 63;

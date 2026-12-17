@@ -5,7 +5,7 @@ import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.data.TitleScreen;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Hud;
 import ab3d.game.OptionScreen;
 import ab3d.game.Player;
@@ -47,7 +47,7 @@ public final class Shots {
     private static void shot(GameData game, String name, int angle, int keys,
                              String to) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         Player p = new Player(lv);
         p.camera.angle = angle;
         frame.render(p.camera.zone, p.camera.x, p.camera.z, p.camera.yoff,

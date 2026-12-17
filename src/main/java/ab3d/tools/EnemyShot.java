@@ -5,7 +5,7 @@ import ab3d.data.GameObject;
 import ab3d.data.Level;
 import ab3d.data.Zone;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Obj;
 import ab3d.game.Player;
 
@@ -34,7 +34,7 @@ public final class EnemyShot {
         out.mkdirs();
 
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         int base = -1;
         for (int i = 0, seen = 0; i < lv.objects.size(); i++) {
             int b = lv.ptrObjects + i * GameObject.SIZE;

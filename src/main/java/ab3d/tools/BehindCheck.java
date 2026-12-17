@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /**
  * Does looking behind give the same view as turning half a circle?
@@ -17,7 +17,7 @@ public final class BehindCheck {
     public static void main(String[] args) throws Exception {
         GameData game = GameData.fromSystemProperty();
         Level lv = Level.load(game, args.length > 0 ? args[0] : "level_c");
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
         EngineState st = f.state();
         int eye = lv.zone(lv.startZone).floorHeight - 12 * 1024;
 

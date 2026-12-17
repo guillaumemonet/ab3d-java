@@ -5,7 +5,7 @@ import ab3d.data.Level;
 import ab3d.data.SineTable;
 import ab3d.data.Zone;
 import ab3d.engine.EngineState;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 /**
  * Checks the rotated depth against the same rotation in floating point.
@@ -21,7 +21,7 @@ public final class DepthCheck {
         Level lv = Level.load(game, args.length > 0 ? args[0] : "level_c");
         SineTable sine = SineTable.load(game);
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
 
         int zi = lv.startZone;
         Zone zone = lv.zone(zi);
@@ -32,7 +32,7 @@ public final class DepthCheck {
         for (int a = 0; a < 4096; a += 256) {
             st.sinval = sine.sin(a);
             st.cosval = sine.cos(a);
-            rot.rotateLevelPts(zone.points);
+            rot.rotateLevelPoints(zone.points);
             double s = st.sinval / 32768.0, c = st.cosval / 32768.0;
             for (int pt : zone.points) {
                 if (pt < 0 || pt >= lv.numPoints) {

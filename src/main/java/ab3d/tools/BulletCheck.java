@@ -6,7 +6,7 @@ import ab3d.data.GunData;
 import ab3d.data.Level;
 import ab3d.engine.Bullets;
 import ab3d.engine.Enemy;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Obj;
 import ab3d.game.Player;
 
@@ -51,7 +51,7 @@ public final class BulletCheck {
         }
         for (int gun : new int[]{1, 2, 4, 0, 7}) {
             Level lv = Level.load(game, name);
-            Frame68k frame = new Frame68k(lv, game);
+            Engine frame = new Engine(lv, game);
             Player p = new Player(lv);
 
             int victim = -1;
@@ -145,7 +145,7 @@ public final class BulletCheck {
      */
     private static void enemyShot(GameData game, String name) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         int zone = -1, ex = 0, ez = 0;
         for (int i = 0; i < lv.objects.size(); i++) {
             int b = lv.ptrObjects + i * GameObject.SIZE;
@@ -190,7 +190,7 @@ public final class BulletCheck {
     private static void sweep(GameData game, String name, int gun, int away)
             throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         int victim = -1;
         for (int i = 0; i < lv.objects.size(); i++) {
             int b = lv.ptrObjects + i * GameObject.SIZE;

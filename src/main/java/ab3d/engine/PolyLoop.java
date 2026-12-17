@@ -69,47 +69,47 @@ public final class PolyLoop {
      */
     public static Result run(BinReader g, int offset, int limit, Sink sink) {
         Result r = new Result();
-        int a0 = offset + 2;                 // move.w (a0)+,d0 : the zone number
+        int at = offset + 2;
 
-        while (a0 + 2 <= limit) {
-            int d0 = g.s16(a0);              // polyloop: move.w (a0)+,d0
-            a0 += 2;
-            if (d0 < 0) {                    // blt jumpoutofloop
+        while (at + 2 <= limit) {
+            int tag = g.s16(at);
+            at += 2;
+            if (tag < 0) {
                 r.terminated = true;
                 break;
             }
-            switch (d0) {
+            switch (tag) {
                 case T_WALL, T_SEE_WALL -> {
-                    if (a0 + WALL_BYTES > limit) {
-                        r.badTag = d0;
-                        a0 = limit;
+                    if (at + WALL_BYTES > limit) {
+                        r.badTag = tag;
+                        at = limit;
                         break;
                     }
-                    sink.wall(g, a0, d0 == T_SEE_WALL);
-                    a0 += WALL_BYTES;
+                    sink.wall(g, at, tag == T_SEE_WALL);
+                    at += WALL_BYTES;
                     r.walls++;
                 }
                 case T_FLOOR, T_ROOF, T_WATER,
                      8, 9, 10, 11 -> {
-                    if (a0 + 4 > limit) {
-                        r.badTag = d0;
-                        a0 = limit;
+                    if (at + 4 > limit) {
+                        r.badTag = tag;
+                        at = limit;
                         break;
                     }
-                    int n = g.s16(a0 + 2);   // the word itsafloordraw calls "sides"
+                    int n = g.s16(at + 2);   // the word itsafloordraw calls "sides"
                     int size = 2 * n + 14;
-                    if (n < 0 || a0 + size > limit) {
-                        r.badTag = d0;
-                        a0 = limit;
+                    if (n < 0 || at + size > limit) {
+                        r.badTag = tag;
+                        at = limit;
                         break;
                     }
-                    sink.surface(g, a0, d0);
-                    a0 += size;
+                    sink.surface(g, at, tag);
+                    at += size;
                     r.surfaces++;
                 }
                 case T_OBJECT -> {           // ObjDraw reads one word
-                    sink.object(g, a0);
-                    a0 += 2;
+                    sink.object(g, at);
+                    at += 2;
                     r.objects++;
                 }
                 case T_SET_CLIP -> r.setClips++;      // itsasetclip: bra polyloop
@@ -117,16 +117,16 @@ public final class PolyLoop {
                 case T_ARC, T_LIGHT_BEAM -> {
                     // CurveDraw and LightDraw are not reached by the shipped data;
                     // stop rather than advance by a size we have not derived.
-                    r.badTag = d0;
-                    a0 = limit;
+                    r.badTag = tag;
+                    at = limit;
                 }
                 default -> {
-                    r.badTag = d0;
-                    a0 = limit;
+                    r.badTag = tag;
+                    at = limit;
                 }
             }
         }
-        r.end = a0;
+        r.end = at;
         return r;
     }
 }

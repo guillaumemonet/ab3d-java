@@ -7,7 +7,7 @@ import ab3d.data.Level;
 import ab3d.data.Samples;
 import ab3d.engine.Barrel;
 import ab3d.engine.Enemy;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Obj;
 import ab3d.engine.Sound;
 import ab3d.game.Player;
@@ -51,7 +51,7 @@ public final class NoiseCheck {
         Samples bank = Samples.load(game);
         String name = args.length > 0 ? args[0] : "level_b";
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         Player p = new Player(lv);
 
         int[] count = new int[64];

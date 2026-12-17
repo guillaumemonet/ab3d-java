@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.Level;
 import ab3d.data.SineTable;
-import ab3d.m68k.M68k;
 
 /**
  * {@code ItsAGasPipe}, from source/anims: thirty-four of them, from the sixth
@@ -56,14 +55,14 @@ public final class GasPipe {
 
         int third = lv.data.s16(base + Obj.THIRD_TIMER);
         if (third > 0) {                              // ble.s maybeflame
-            lv.data.setS16(base + Obj.THIRD_TIMER, M68k.w(third - frames));
+            lv.data.setS16(base + Obj.THIRD_TIMER, (short) (third - frames));
             lv.data.setS16(base + Obj.SEC_TIMER, PUFFS);
             lv.data.setS16(base + Obj.FOURTH_TIMER, PUFF_GAP);
             return;
         }
 
         // maybeflame: sub.w d0,FourthTimer(a0) / blt.s yesflame / rts
-        int fourth = M68k.w(lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
+        int fourth = (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
         lv.data.setS16(base + Obj.FOURTH_TIMER, fourth);
         if (fourth >= 0) {
             return;
@@ -71,7 +70,7 @@ public final class GasPipe {
 
         // yesflame
         lv.data.setS16(base + Obj.FOURTH_TIMER, PUFF_GAP);
-        int sec = M68k.w(lv.data.s16(base + Obj.SEC_TIMER) - 1);
+        int sec = (short) (lv.data.s16(base + Obj.SEC_TIMER) - 1);
         lv.data.setS16(base + Obj.SEC_TIMER, sec);
         if (sec <= 0) {                               // bgt.s notdoneflame
             lv.data.setS16(base + Obj.THIRD_TIMER,

@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.GunData;
 import ab3d.data.Level;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Player;
 
 /**
@@ -35,7 +35,7 @@ public final class ShootCheck {
         System.out.printf("%-18s %5s %5s %6s %6s %5s %6s%n", "gun", "delay",
                           "/shot", "shots", "spent", "hold", "maxfrm");
         for (int gun = 0; gun < GunData.GUNS; gun++) {
-            Frame68k frame = new Frame68k(lv, game);
+            Engine frame = new Engine(lv, game);
             Player p = new Player(lv);
             if (frame.gunAnims.frames(gun).length == 0) {
                 continue;                           // a slot with no weapon
@@ -77,7 +77,7 @@ public final class ShootCheck {
         }
 
         // and a gun with nothing in it must refuse rather than go negative
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         Player p = new Player(lv);
         frame.gunSelected = 0;
         frame.gunData.setWord(0, GunData.AMMO, 0);

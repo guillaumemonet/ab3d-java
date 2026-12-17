@@ -2,10 +2,8 @@ package ab3d.engine;
 
 import ab3d.data.BuiltTables;
 import ab3d.data.GameData;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * {@code Doleftend} and {@code screendivide}, transcribed from
@@ -72,83 +70,58 @@ public final class ScreenDivide {
     public boolean run(CalcAndDraw.Strip st) {
         count = 0;
 
-        // Doleftend: move.w (a0),d0 / move.w 2(a0),d1 / sub.w d0,d1 / blt rts
-        int d0 = M68k.w(st.leftColumn);
-        int span = M68k.w(st.rightColumn - d0);
+        int span = (short) (st.rightColumn - st.leftColumn);
         if (span < 0) {
             return false;
         }
-        if (span >= iters.length) {
-            span = iters.length - 1;
-        }
-        int d7 = iters[span];               // move.w itertab(pc,d1.w*4),d7
-        int d6shift = shift[span];          // move.w itertab+2(pc,d1.w*4),d6
+        span = Math.min(span, iters.length - 1);
+        int shiftBy = shift[span];
 
-        // Each pair becomes a 16.16 start in a register and a step in the record
-        int colStart = d0 << 16;
-        int colStep = stepOf(st.leftColumn, st.rightColumn, d6shift);
-        int texStart = st.leftTexColumn << 16;
-        int texStep = stepOf(st.leftTexColumn, st.rightTexColumn, d6shift);
-        int depthStart = st.leftDepth << 16;
-        int depthStep = stepOf(st.leftDepth, st.rightDepth, d6shift);
-        int topStart = st.leftTop << 16;
-        int topStep = stepOf(st.leftTop, st.rightTop, d6shift);
-        int botStart = st.leftBottom << 16;
-        int botStep = stepOf(st.leftBottom, st.rightBottom, d6shift);
+        // a 16.16 start and step for each quantity
+        int col = st.leftColumn << 16;
+        int colStep = stepOf(st.leftColumn, st.rightColumn, shiftBy);
+        int tex = st.leftTexColumn << 16;
+        int texStep = stepOf(st.leftTexColumn, st.rightTexColumn, shiftBy);
+        int depth = st.leftDepth << 16;
+        int depthStep = stepOf(st.leftDepth, st.rightDepth, shiftBy);
+        int top = st.leftTop << 16;
+        int topStep = stepOf(st.leftTop, st.rightTop, shiftBy);
+        int bottom = st.leftBottom << 16;
+        int bottomStep = stepOf(st.leftBottom, st.rightBottom, shiftBy);
+        // Gouraud: the brightness is doubled before being scaled
+        int bright = st.leftBright * 2 << 16;
+        int brightStep = (short) (st.rightBright - st.leftBright) * 2 << 16 >> shiftBy;
 
-        // Gouraud: the brightness delta is doubled before being scaled
-        int brightStep = M68k.asrL(M68k.w(st.rightBright - st.leftBright) * 2 << 16,
-                d6shift);
-        int brightStart = (M68k.w(st.leftBright) * 2) << 16;
-
-        // screendivide
-        int leftClipAndLast = M68k.w(s.leftClip - 1);   // move.w leftclip,d0 / sub.w #1,d0
-        int d6 = leftClipAndLast;
-
-        int col = colStart, tex = texStart, depth = depthStart;
-        int top = topStart, bot = botStart, bright = brightStart;
-
-        for (int i = d7; i >= 0; i--) {
-            int column = M68k.w(col >> 16);            // swap d0 : the integer part
-
-            if (column <= d6) {
-                // still off the left: advance without emitting
-                col += colStep;
-                tex += texStep;
-                depth += depthStep;
-                top += topStep;
-                bot += botStep;
-                bright += brightStep;
-                continue;
+        // several steps may land in one column: only the first of them counts
+        int lastColumn = s.leftClip - 1;
+        for (int i = iters[span]; i >= 0; i--) {
+            int column = col >> 16;
+            if (column > lastColumn) {
+                if (column >= s.rightClip || count >= columnAt.length) {
+                    break;
+                }
+                lastColumn = column;
+                columnAt[count] = column;
+                texColumnAt[count] = tex;
+                depthAt[count] = depth;
+                topAt[count] = top;
+                bottomAt[count] = bottom;
+                brightAt[count] = bright;
+                count++;
             }
-            d6 = column;                               // move.w d0,d6
-            if (column >= s.rightClip) {
-                break;                                 // outofcalc
-            }
-            if (count >= columnAt.length) {
-                break;
-            }
-            columnAt[count] = column;
-            texColumnAt[count] = tex;
-            depthAt[count] = depth;
-            topAt[count] = top;
-            bottomAt[count] = bot;
-            brightAt[count] = bright;
-            count++;
-
             col += colStep;
             tex += texStep;
             depth += depthStep;
             top += topStep;
-            bot += botStep;
+            bottom += bottomStep;
             bright += brightStep;
         }
         return true;
     }
 
-    /** {@code sub / swap / asr.l d6}: the 16.16 step between two ends. */
+    /** The 16.16 step that gets from one end to the other in {@code 1 << shiftBy}. */
     private static int stepOf(int left, int right, int shiftBy) {
-        return M68k.asrL(M68k.w(right - left) << 16, shiftBy);
+        return (short) (right - left) << 16 >> shiftBy;
     }
 
     /** Integer part of a 16.16 accumulator. */

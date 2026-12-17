@@ -3,7 +3,6 @@ package ab3d.engine;
 import ab3d.data.GunData;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
-import ab3d.m68k.M68k;
 
 /**
  * {@code ItsARobot}, from source/robot.s: one of them, in the eighth level.
@@ -101,7 +100,7 @@ public final class Robot {
     public void update(int base, int frames, int px, int pz, int py,
                        int playerZone, boolean playerInTop) {
         // sub.w #2048,d0 / and.w #8190,d0: into the steering's own frame
-        int facing = M68k.w(lv.data.s16(base + Obj.FACING) - 2048) & 8190;
+        int facing = (short) (lv.data.s16(base + Obj.FACING) - 2048) & 8190;
         lv.data.setS16(base + Obj.FACING, facing);
         // sub.b #1,worry(a0): plain, unlike the others' kept top bit
         lv.data.setU8(base + Obj.WORRY, (lv.data.u8(base + Obj.WORRY) - 1) & 0xff);
@@ -135,7 +134,7 @@ public final class Robot {
                 attack(base, frames, zone, px, pz, py, playerZone, playerInTop);
                 return;
             }
-            third = M68k.w(third - frames);
+            third = (short) (third - frames);
             lv.data.setS16(base + Obj.THIRD_TIMER, Math.max(0, third));
         } else {
             lv.data.setS16(base + Obj.THIRD_TIMER, ((rand.next() >>> 4) & 63) + 20);
@@ -144,7 +143,7 @@ public final class Robot {
 
         // .waitandsee: a new heading when the timer runs out -- or, if the
         // player is in sight by then, the attack after all
-        int timer = M68k.w(lv.data.s16(base + Obj.OBJ_TIMER) - frames);
+        int timer = (short) (lv.data.s16(base + Obj.OBJ_TIMER) - frames);
         lv.data.setS16(base + Obj.OBJ_TIMER, timer);
         if (timer <= 0) {
             if (sees) {
@@ -165,10 +164,10 @@ public final class Robot {
             return;
         }
         int oldX = lv.objectPointX[pt], oldZ = lv.objectPointZ[pt];
-        int speed = M68k.muls(lv.data.s16(base + Obj.MAX_SPEED), frames);
-        long step = alien.goInDirection(oldX, oldZ, facing, speed);
-        zone = moveTo(base, zone, oldX, oldZ, AlienControl.newX(step),
-                      AlienControl.newZ(step));
+        int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
+        AlienControl.Position step = alien.goInDirection(oldX, oldZ, facing, speed);
+        zone = moveTo(base, zone, oldX, oldZ, step.x(),
+                      step.z());
         if (mover.hitWall) {
             lv.data.setS16(base + Obj.OBJ_TIMER, -1);
         }
@@ -192,18 +191,18 @@ public final class Robot {
         attacked++;
         int facing = lv.data.s16(base + Obj.FACING);
         lv.data.setS16(base + Obj.FOURTH_TIMER,
-                       M68k.w(lv.data.s16(base + Obj.FOURTH_TIMER) - frames));
+                       (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames));
         int pt = lv.data.s16(base + Obj.POINT);
         if (pt < 0 || pt >= lv.objectPointX.length) {
             return;
         }
         int oldX = lv.objectPointX[pt], oldZ = lv.objectPointZ[pt];
-        int speed = M68k.muls(lv.data.s16(base + Obj.MAX_SPEED), frames);
+        int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
         AlienControl.Approach a = alien.headTowardsAng(oldX, oldZ, px, pz, speed,
                                                        RANGE);
         // SinRet and CosRet, which HeadTowardsAng leaves behind: the line to the
         // player as a unit vector of the sine table's own size
-        int xdiff = M68k.w(px - oldX), zdiff = M68k.w(pz - oldZ);
+        int xdiff = (short) (px - oldX), zdiff = (short) (pz - oldZ);
         int d = a.dist() + 1;
         int sinRet = (int) (((long) xdiff << 16) / 2 / d);
         int cosRet = (int) (((long) zdiff << 16) / 2 / d);
@@ -246,30 +245,26 @@ public final class Robot {
      *         is what the file writes
      */
     private int steer(int base, int facing, int sinT, int cosT, int turn) {
-        // move.w 120(a2),d6 / swap / clr.w / asr.l #1: about five degrees, as
-        // the same fixed point the products come out in
-        int d6 = (sine.sinByte(120) << 16) >> 1;
+        // about five degrees, in the fixed point the products come out in
+        int near = sine.sinByte(120) << 15;
         int sf = sine.sinByte(facing), cf = sine.cosByte(facing);
-        int d4 = M68k.muls(sf, cosT) - M68k.muls(cf, sinT);   // sub.l d5,d4
-        int d3 = 0;
-        if (d4 < 0) {
-            if (d6 <= -d4) {
-                d3 = turn;                                    // .turnrighty
+        int off = Fixed.mul(sf, cosT) - Fixed.mul(cf, sinT);
+        int by = 0;
+        if (off < 0) {
+            if (near <= -off) {
+                by = turn;                                    // right
             }
-        } else if (d6 <= d4) {
-            d3 = -turn;                                       // .turnlefty
+        } else if (near <= off) {
+            by = -turn;                                       // left
         }
-        lastDot = M68k.muls(cf, cosT) + M68k.muls(sf, sinT);
+        lastDot = Fixed.mul(cf, cosT) + Fixed.mul(sf, sinT);
         if (lastDot <= WALK_DOT) {
-            // move.w #0,maxspd(a0): too far round to walk, so turn on the spot
+            // too far round to walk, so turn on the spot
             lv.data.setS16(base + Obj.MAX_SPEED, 0);
-            d3 += d3;
-            if (d3 == 0) {
-                d3 = turn * 2;
-            }
+            by = by == 0 ? turn * 2 : by * 2;
             turnsOnSpot++;
         }
-        return (facing + d3) & 8191;
+        return (facing + by) & 8191;
     }
 
     /** {@code GoInDirection} or {@code HeadTowardsAng}, then {@code MoveObject}. */
@@ -288,7 +283,7 @@ public final class Robot {
         if (z >= 0 && z < lv.zones.length) {
             int floor = mover.stoodInTop ? lv.zone(z).upperFloorHeight
                                          : lv.zone(z).floorHeight;
-            lv.data.setS16(base + Obj.HEIGHT, M68k.w((floor >> 7) - STAND_OFF));
+            lv.data.setS16(base + Obj.HEIGHT, (short) ((floor >> 7) - STAND_OFF));
         }
         return z;
     }
@@ -302,11 +297,11 @@ public final class Robot {
      *         cried out, {@link #KEY} when it blew up and is a key now
      */
     private int hurt(int base, int zone, int blast) {
-        int d2 = ((byte) lv.data.u8(base + Obj.DAMAGE_TAKEN)) >> ARMOUR;
-        if (d2 == 0) {
+        int hurt = ((byte) lv.data.u8(base + Obj.DAMAGE_TAKEN)) >> ARMOUR;
+        if (hurt == 0) {
             return NONE;                               // beq .noscream
         }
-        int lives = (byte) (lv.data.u8(base + Obj.NUM_LIVES) - d2);
+        int lives = (byte) (lv.data.u8(base + Obj.NUM_LIVES) - hurt);
         lv.data.setU8(base + Obj.NUM_LIVES, lives & 0xff);
         if (lives > 0) {
             lv.data.setU8(base + Obj.DAMAGE_TAKEN, 0);

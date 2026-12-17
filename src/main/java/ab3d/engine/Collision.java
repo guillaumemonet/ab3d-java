@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.ColBox;
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
  * {@code Collision}, from source/ObjectMove: things do not walk through each
@@ -59,8 +58,8 @@ public final class Collision {
     public boolean blocked(int selfPoint, int selfType, boolean inTop, int newY,
                            int thingHeight, int oldX, int oldZ, int newX,
                            int newZ, int flags) {
-        int d4 = newY >> 7;                          // asr.l #7,d4
-        int d5 = (newY + thingHeight) >> 7;          // add.l thingheight / asr.l #7
+        int myTop = newY >> 7;                          // asr.l #7,myTop
+        int myBottom = (newY + thingHeight) >> 7;          // add.l thingheight / asr.l #7
         int own = boxes.width(selfType);             // lea (a2,d0.w*8),a3
         for (int base = lv.ptrObjects; lv.data.inRange(base, Obj.SIZE);
              base += Obj.SIZE) {
@@ -82,25 +81,25 @@ public final class Collision {
             if (type < 0 || type > 31 || (flags & (1 << type)) == 0) {
                 continue;                            // btst d3,d7
             }
-            // move.w 4(a0),d1 / sub.w 2(a2,d3.w*8),d1 / cmp.w d1,d5 / blt
-            int low = M68k.w(lv.data.s16(base + Obj.HEIGHT) - boxes.height(type));
-            if (d5 < low) {
+            // move.w 4(a0),d1 / sub.w 2(a2,d3.w*8),d1 / cmp.w d1,myBottom / blt
+            int low = (short) (lv.data.s16(base + Obj.HEIGHT) - boxes.height(type));
+            if (myBottom < low) {
                 continue;
             }
-            // add.w 4(a2,d3.w*8),d1 / cmp.w d1,d4 / bgt
-            if (d4 > M68k.w(low + boxes.span(type))) {
+            // add.w 4(a2,d3.w*8),d1 / cmp.w d1,myTop / bgt
+            if (myTop > (short) (low + boxes.span(type))) {
                 continue;
             }
             int ox = lv.objectPointX[pt], oz = lv.objectPointZ[pt];
-            int ax = Math.abs(M68k.w(ox - newX));
-            int az = Math.abs(M68k.w(oz - newZ));
+            int ax = Math.abs((short) (ox - newX));
+            int az = Math.abs((short) (oz - newZ));
             // cmp.w d1,d2 / ble .checkx: the larger of the two, less our own
-            int gap = M68k.w(Math.max(ax, az) - own);
+            int gap = (short) (Math.max(ax, az) - own);
             if (gap > boxes.width(type)) {
                 continue;                            // cmp.w (a2,d3.w*8) / bgt
             }
-            long dNew = sq(M68k.w(ox - newX)) + sq(M68k.w(oz - newZ));
-            long dOld = sq(M68k.w(ox - oldX)) + sq(M68k.w(oz - oldZ));
+            long dNew = sq((short) (ox - newX)) + sq((short) (oz - newZ));
+            long dOld = sq((short) (ox - oldX)) + sq((short) (oz - oldZ));
             if (dNew > dOld) {
                 continue;                            // cmp.l d2,d7 / bgt: moving away
             }

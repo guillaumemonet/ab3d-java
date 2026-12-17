@@ -57,6 +57,14 @@ From a checkout:
 gradle run -Dab3d.disk=../adf-extract
 ```
 
+### Resolution
+
+The view is drawn at 576×480, six times finer than the original's 96×80.
+`-Dab3d.res=N` (1 to 12) changes that factor; `-Dab3d.res=1` gives the original
+picture, pixel for pixel. The game plays exactly the same either way. The
+picture follows the size of the window; on a maximised one, N = 8 or more makes
+use of the extra pixels.
+
 ### Standalone application
 
 ```
@@ -124,10 +132,18 @@ include tree of `jg.s`.
 ## How the code is written
 
 Each routine bears the name of its original and quotes the instructions that
-decide something. `M68k` provides the primitives — `divs` that leaves its
-destination unchanged on overflow, `muls`, `swap`, sign extension — because
-reproducing those cases is often the difference between a correct image and a
-plausible one.
+decide something, but the code is ordinary Java: no registers, no processor
+emulation. What remains is the arithmetic the picture depends on, in `Fixed` —
+above all the division, which gives back the dividend on overflow.
+
+`Engine` walks the rooms and decides what to draw. At the original resolution
+`WallDraw`, `FloorDraw`, `BitMapObj` and `PolyObj` draw it, with the original's
+rounding; above it `HdView` does, working every pixel out from the geometry.
+`HdCheck` compares the two over every level.
+
+`GoldenRun` plays all sixteen levels from a fixed seed and writes checksums of
+the picture and the play: two versions that give the same file draw and play the
+same. It is the check to run before and after any rewrite.
 
 The tables are not copied by hand: they are **parsed from the assembly**.
 Weapon animations, the collision table, weapon records, menu screens, sample
@@ -244,7 +260,7 @@ that clash with their neighbours.
   the side makes `divs` overflow; the 68000 then leaves the dividend as is, the
   column becomes an unrelated remainder, and the wall touching it is discarded
   whole. **The original does it too**; the port now pushes the column towards
-  the side the point is on (`Renderer68k.CLAMP_OVERFLOW`).
+  the side the point is on (`PointRotation.CLAMP_OVERFLOW`).
 - **White barrels.** `BARREL.pal` is called `barrel.pal-0` in the source tree,
   and a missing colour was written as `$fff`.
 - **Enemies that would not die.** `Collision` had not been ported: nothing kept

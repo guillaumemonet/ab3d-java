@@ -9,7 +9,7 @@ import ab3d.data.Zone;
 import ab3d.engine.EngineState;
 import ab3d.engine.FloorDraw;
 import ab3d.engine.PolyLoop;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 
 /**
@@ -28,7 +28,7 @@ public final class FloorFillCheck {
         FloorTexture sheet = FloorTexture.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         FloorDraw fd = new FloorDraw(st);
         BinReader g = lv.graphics.data;
 
@@ -59,7 +59,7 @@ public final class FloorFillCheck {
             for (int a = 0; a < 4096; a += 1024) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateLevelPts(zone.points);
+                rot.rotateLevelPoints(zone.points);
 
                 PolyLoop.run(g, off, g.size(), new PolyLoop.Sink() {
                     @Override

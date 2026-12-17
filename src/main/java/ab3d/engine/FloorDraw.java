@@ -2,7 +2,6 @@ package ab3d.engine;
 
 import ab3d.data.BinReader;
 import ab3d.data.FloorTexture;
-import ab3d.m68k.M68k;
 
 /**
  * {@code itsafloordraw}, transcribed from source/master.s.
@@ -31,17 +30,16 @@ import ab3d.m68k.M68k;
  */
 public final class FloorDraw {
 
-    /** {@code d0} on entry: 1 draws a floor, 2 a ceiling. */
+    /** Which surface to draw. A mask: water passes as both. */
     public static final int FLOOR = 1, ROOF = 2;
 
-
-    /** Corner classification, the flags {@code d4}, {@code d5} and {@code d6} hold. */
+    /** Where the corners of a surface fall on the screen. */
     public static final class Corners {
-        /** {@code d5}: at least one corner is on screen, or behind the viewer. */
+        /** At least one corner is on screen, or behind the viewer. */
         public boolean anyVisible;
-        /** {@code d4}: a corner falls off the left. */
+        /** A corner falls off the left. */
         public boolean offLeft;
-        /** {@code d6}: a corner falls off the right. */
+        /** A corner falls off the right. */
         public boolean offRight;
         /** {@code anyclipping}: something needs clipping. */
         public boolean anyClipping;
@@ -49,7 +47,7 @@ public final class FloorDraw {
 
     /** What the setup decided before any drawing. */
     public static final class Setup {
-        /** False when one of the early tests sent the routine to dontdrawreturn. */
+        /** False when one of the early tests rejected the surface. */
         public boolean visible;
         /** {@code above}: set when a ceiling is being drawn from below. */
         public boolean above;
@@ -65,7 +63,7 @@ public final class FloorDraw {
         public int sides;
         /** Bytes the record occupies, so the dispatch can step over it. */
         public int recordBytes;
-        /** Which test sent the routine to dontdrawreturn, for checking. */
+        /** Which test rejected it, for checking. */
         public String rejectedBy;
     }
 
@@ -84,75 +82,58 @@ public final class FloorDraw {
      */
     public Setup setup(BinReader g, int at, int kind) {
         Setup r = new Setup();
-        int d6 = M68k.w(g.s16(at));              // move.w (a0)+,d6 : ypos of poly
+        int height = g.s16(at);
         r.sides = g.s16(at + 2);
-        // dontdrawreturn skips 2 (ypos) + 2 (sides) + 2*sides + 10, and every
-        // rejection below goes there -- so the size is known before any of them
         r.recordBytes = 4 + 2 * r.sides + 10;
 
         // The RTG build rejects a surface outside the room part before doing any
-        // other work:
-        //   cmp.l TOPOFROOM,d7 / blt checkforwater
-        //   cmp.l BOTOFROOM,d7 / bgt dontdrawreturn
-        // checkforwater only raises the water flag and then falls into the same
-        // record skip, so both branches are rejections. master.s has neither.
-        int d7room = M68k.aslL(M68k.extL(d6), 6);
-        if (d7room < s.topOfRoom) {
-            r.rejectedBy = "above the room";
-            return r;
+        // other work; master.s has neither test.
+        int inRoom = height << 6;
+        if (inRoom < s.topOfRoom) {
+            return reject(r, "above the room");
         }
-        if (d7room > s.botOfRoom) {
-            r.rejectedBy = "below the room";
-            return r;
+        if (inRoom > s.botOfRoom) {
+            return reject(r, "below the room");
         }
-
-        // move.w leftclip,d7 / cmp.w rightclip,d7 / bge dontdrawreturn
         if (s.leftClip >= s.rightClip) {
-            r.rejectedBy = "no columns to draw";
-            return r;
+            return reject(r, "no columns to draw");
         }
-        // move.w botclip,d7 / sub.w #40,d7 / ble dontdrawreturn
-        int d7 = M68k.w(s.botClip - EngineState.CENTRE_Y);
-        if (d7 <= 0) {
-            r.rejectedBy = "clip leaves no rows below the horizon";
-            return r;
+        int clipRows = s.botClip - EngineState.CENTRE_Y;
+        if (clipRows <= 0) {
+            return reject(r, "clip leaves no rows below the horizon");
         }
 
-        d6 = M68k.w(d6 - s.floorYoff);           // sub.w flooryoff,d6
-        int d0 = kind;
-        if (d6 == 0) {
-            r.rejectedBy = "plane at eye height";
-            return r;
+        int below = (short) (height - s.floorYoff);
+        if (below == 0) {
+            return reject(r, "plane at eye height");
         }
-        if (d6 < 0) {
-            // aboveplayer: btst #1,d0 -- the tag is a mask, not a number, so a
-            // surface marked as both floor and roof (the water tag passes 3)
-            // passes this test as well as the one below. master.s compares for
-            // equality here and would reject it.
-            if ((d0 & ROOF) == 0) {
-                r.rejectedBy = "floor above the eye";
-                return r;
+        if (below < 0) {
+            // The kind is a mask, not a number, so a surface marked as both floor
+            // and roof passes this test as well as the one under it. master.s
+            // compares for equality here and would reject it.
+            if ((kind & ROOF) == 0) {
+                return reject(r, "floor above the eye");
             }
-            d7 = M68k.w(EngineState.CENTRE_Y - s.topClip);
-            if (d7 <= 0) {                       // ble.s dontdrawreturn
-                r.rejectedBy = "clip leaves no rows above the horizon";
-                return r;
+            clipRows = EngineState.CENTRE_Y - s.topClip;
+            if (clipRows <= 0) {
+                return reject(r, "clip leaves no rows above the horizon");
             }
-            d0 = FLOOR;                          // move.w #1,d0
             r.above = true;
-            d6 = M68k.w(-d6);
-        }
-        // below: btst #0,d0
-        if ((d0 & FLOOR) == 0) {
-            r.rejectedBy = "roof below the eye";
-            return r;
+            below = (short) -below;
+        } else if ((kind & FLOOR) == 0) {
+            return reject(r, "roof below the eye");
         }
 
-        r.distAddr = d6;                         // move.w d6,distaddr
-        r.ypos = M68k.muls(d6, 64);              // muls #64,d6 / move.l d6,ypos
-        r.minZ = M68k.w(M68k.divsInto(r.ypos, d7));  // divs d7,d6 / move.w d6,minz
-        r.bottomLine = d7;
+        r.distAddr = below;
+        r.ypos = below * 64;
+        r.minZ = Fixed.divide(r.ypos, clipRows);
+        r.bottomLine = clipRows;
         r.visible = true;
+        return r;
+    }
+
+    private static Setup reject(Setup r, String why) {
+        r.rejectedBy = why;
         return r;
     }
 
@@ -167,32 +148,31 @@ public final class FloorDraw {
     public Corners classifyCorners(BinReader g, int at, Setup setup) {
         Corners c = new Corners();
         for (int i = 0; i <= setup.sides; i++) {
-            int point = g.s16(at + 4 + i * 2);   // move.w (a0)+,d0
+            int point = g.s16(at + 4 + i * 2);
             if (point < 0 || point >= s.onScreen.length) {
                 continue;
             }
-            int depth = s.depth(point);          // move.w 6(a1,d0.w*8),d1
-            if (depth <= 0) {                    // ble .canttell
+            if (s.depth(point) <= 0) {
                 c.anyVisible = true;
                 c.anyClipping = true;
                 continue;
             }
-            int column = s.onScreen[point];      // move.w (a2,d0.w*2),d3
-            if (column <= s.leftClip) {          // cmp.w leftclip,d3 / bgt .nol
+            int column = s.onScreen[point];
+            if (column <= s.leftClip) {
                 c.offLeft = true;
                 c.anyClipping = true;
-            } else if (column >= s.rightClip) {  // cmp.w rightclip,d3 / blt .nor
+            } else if (column >= s.rightClip) {
                 c.offRight = true;
                 c.anyClipping = true;
             } else {
-                c.anyVisible = true;             // .nor: st d5
+                c.anyVisible = true;
             }
         }
         return c;
     }
 
     /**
-     * {@code tst.b d5 / bne somefloortodraw / eor.b d4,d6 / bne dontdrawreturn}.
+     * Whether a surface with these corners can show at all.
      *
      * The second test draws when the two off-screen flags <em>agree</em>, not
      * only when both are set: corners falling off both sides at once means the
@@ -245,13 +225,18 @@ public final class FloorDraw {
      * further on than a right edge would.
      */
     public void buildSpans(BinReader g, int at, Setup setup) {
-        top = EngineState.VIEW_ROWS;             // move.w #80,top
-        bottom = -1;                             // move.w #-1,bottom
-        drawIt = false;                          // move.w #0,drawit
+        top = EngineState.VIEW_ROWS;
+        bottom = -1;
+        drawIt = false;
         edgesSkipped = 0;
-        edgeBothBehind = 0; edgeBadPoint = 0; edgeOverflow = 0;
-        edgeClipFailed = 0; edgeFlat = 0; edgeDrawn = 0;
-        depthMin = Integer.MAX_VALUE; depthMax = Integer.MIN_VALUE;
+        edgeBothBehind = 0;
+        edgeBadPoint = 0;
+        edgeOverflow = 0;
+        edgeClipFailed = 0;
+        edgeFlat = 0;
+        edgeDrawn = 0;
+        depthMin = Integer.MAX_VALUE;
+        depthMax = Integer.MIN_VALUE;
         // The tables are only meaningful where this surface wrote them; the
         // original relies on top and bottom bounding that, but leaving stale
         // values behind makes a partial walk look like a malformed span.
@@ -260,111 +245,87 @@ public final class FloorDraw {
         java.util.Arrays.fill(leftBrightTab, 0);
         java.util.Arrays.fill(rightBrightTab, 0);
 
-        // The loop reads one corner and peeks the next without consuming it, so
-        // the word the routine steps over afterwards is really the closing
-        // corner. Reading them linearly keeps that, where wrapping modulo the
-        // count would quietly assume the polygon closes on its first corner.
-        int sides = setup.sides;
-        for (int i = 0; i <= sides; i++) {
-            int d1 = g.s16(at + 4 + i * 2);
-            int d3 = g.s16(at + 4 + (i + 1) * 2);
-            if (d1 < 0 || d1 >= s.onScreen.length || d3 < 0 || d3 >= s.onScreen.length) {
+        // The record repeats its first corner after the last, so the corners are
+        // read in a line: wrapping modulo the count would quietly assume the
+        // polygon closes on its first corner.
+        int minZ = setup.minZ;
+        for (int i = 0; i <= setup.sides; i++) {
+            int a = g.s16(at + 4 + i * 2);
+            int b = g.s16(at + 4 + (i + 1) * 2);
+            if (a < 0 || a >= s.onScreen.length || b < 0 || b >= s.onScreen.length) {
                 edgeBadPoint++;
                 continue;
             }
-            int d6 = setup.minZ;
-            // move.w (a4,d1.w*4),fbr / move.w (a4,d3.w*4),sbr
-            int fbr = cornerBright(d1);
-            int sbr = cornerBright(d3);
-            int d4 = s.depth(d1);                // first z
-            int d5 = s.depth(d3);                // sec z
-            depthMin = Math.min(depthMin, Math.min(d4, d5));
-            depthMax = Math.max(depthMax, Math.max(d4, d5));
-
-            int col0, row0, col2, row2;
-
-            if (d4 > d6) {
-                if (d5 > d6) {
-                    // bothinfront: both ends are near enough to project directly
-                    col0 = M68k.w(s.onScreen[d1]);
-                    col2 = M68k.w(s.onScreen[d3]);
-                    row0 = M68k.w(M68k.divsInto(setup.ypos, d4));
-                    row2 = M68k.w(M68k.divsInto(setup.ypos, d5));
-                } else {
-                    // the second end is behind: clip it to the nearest depth.
-                    // Its brightness is interpolated the same way its x is.
-                    sbr = M68k.w(interpolate(sbr, fbr, M68k.w(d6 - d4),
-                                             M68k.w(d5 - d4)));
-                    Integer clipped = clipToMinZ(d3, d1, d5, d4, d6, setup);
-                    if (clipped == null) {
-                        edgeClipFailed++;
-                        continue;
-                    }
-                    col0 = M68k.w(s.onScreen[d1]);
-                    row0 = M68k.w(M68k.divsInto(setup.ypos, d4));
-                    col2 = clipped;
-                    row2 = setup.bottomLine;
-                }
-            } else {
-                if (d5 <= d6) {
-                    edgeBothBehind++;
-                    continue;                    // bothbehind
-                }
-                // the first end is behind
-                fbr = M68k.w(interpolate(fbr, sbr, M68k.w(d6 - d5),
-                                         M68k.w(d4 - d5)));
-                Integer clipped = clipToMinZ(d1, d3, d4, d5, d6, setup);
-                if (clipped == null) {
-                    edgeClipFailed++;
-                    continue;
-                }
-                col0 = clipped;
-                row0 = setup.bottomLine;
-                col2 = M68k.w(s.onScreen[d3]);
-                row2 = M68k.w(M68k.divsInto(setup.ypos, d5));
+            int depthA = s.depth(a);
+            int depthB = s.depth(b);
+            depthMin = Math.min(depthMin, Math.min(depthA, depthB));
+            depthMax = Math.max(depthMax, Math.max(depthA, depthB));
+            if (depthA <= minZ && depthB <= minZ) {
+                edgeBothBehind++;
+                continue;
             }
 
-            if (row0 == row2) {
+            // an end nearer than the nearest visible row is moved along the edge
+            // to where that row is, and its brightness with it
+            int brightA = cornerBright(a), brightB = cornerBright(b);
+            int columnA, rowA, columnB, rowB;
+            if (depthA > minZ) {
+                columnA = s.onScreen[a];
+                rowA = Fixed.divide(setup.ypos, depthA);
+            } else {
+                columnA = columnAtMinZ(a, b, minZ);
+                rowA = setup.bottomLine;
+                brightA = interpolate(brightA, brightB, minZ - depthB, depthA - depthB);
+            }
+            if (depthB > minZ) {
+                columnB = s.onScreen[b];
+                rowB = Fixed.divide(setup.ypos, depthB);
+            } else {
+                columnB = columnAtMinZ(b, a, minZ);
+                rowB = setup.bottomLine;
+                brightB = interpolate(brightB, brightA, minZ - depthA, depthB - depthA);
+            }
+
+            if (rowA == rowB) {
                 edgeFlat++;
-            } else {
-                edgeDrawn++;
+                continue;
             }
-            walkEdge(col0, row0, col2, row2, fbr, sbr);
+            edgeDrawn++;
+            drawIt = true;
+            // an edge running down the screen is a right-hand one
+            if (rowB > rowA) {
+                walkEdge(false, columnA, rowA, brightA, columnB, rowB, brightB);
+            } else {
+                walkEdge(true, columnB, rowB, brightB, columnA, rowA, brightA);
+            }
         }
     }
 
     /**
      * Where an edge crosses the nearest visible depth, as a screen column.
      *
-     * The routine interpolates the rotated X between the two ends in proportion
-     * to how far {@code minz} sits between their depths, shifting down by seven
-     * before the multiply and back up after so the product stays in range, then
-     * projects the result at {@code minz}.
+     * The rotated X is interpolated between the two ends in proportion to how far
+     * {@code minZ} sits between their depths, shifted down by seven before the
+     * multiply and back up after so the product stays in range, then projected.
      *
      * @param behind the end that is too near to draw
      * @param front  the end that is far enough
      */
-    private Integer clipToMinZ(int behind, int front, int zBehind, int zFront,
-                               int minZ, Setup setup) {
-        int dz = M68k.w(zBehind - zFront);       // sub.w
-        if (dz == 0) {
-            return null;
-        }
-        int dx = M68k.asrL(s.rotatedX[behind] - s.rotatedX[front], 7);
-        int t = M68k.w(minZ - zFront);           // sub.w
-        int x = M68k.muls(dx, t);
-        x = M68k.aslL(M68k.extL(M68k.w(M68k.divsInto(x, dz))), 7);
-        x += s.rotatedX[front];                  // add.l
-        return M68k.w(M68k.w(M68k.divsInto(x, minZ)) + EngineState.CENTRE_X);
+    private int columnAtMinZ(int behind, int front, int minZ) {
+        int depthFront = s.depth(front);
+        int dx = (s.rotatedX[behind] - s.rotatedX[front]) >> 7;
+        int x = interpolateStep(dx, minZ - depthFront, s.depth(behind) - depthFront);
+        return (short) (Fixed.divide((x << 7) + s.rotatedX[front], minZ)
+                        + EngineState.CENTRE_X);
     }
 
-    /**
-     * {@code move.w X,d0 / sub.w Y,d0 / muls d6,d0 / divs dz,d0 / add.w Y,d0}:
-     * the corner brightness where an edge crosses the nearest visible depth.
-     */
+    /** {@code to}, plus {@code num / den} of the way from there to {@code from}. */
     private static int interpolate(int from, int to, int num, int den) {
-        return M68k.w(M68k.w(M68k.divsInto(
-                M68k.muls(M68k.w(from - to), num), den)) + to);
+        return (short) (interpolateStep(from - to, num, den) + to);
+    }
+
+    private static int interpolateStep(int delta, int num, int den) {
+        return Fixed.divide(Fixed.mul(delta, num), den);
     }
 
     /** {@code PointBrightsPtr}: the corner brightness of the current storey. */
@@ -378,103 +339,77 @@ public final class FloorDraw {
         return point < tab.length ? tab[point] : 0;
     }
 
-    /** {@code lineclipped}: picks a side, orders the ends, then steps the edge. */
-    private void walkEdge(int d0, int d1, int d2, int d3, int fbr, int sbr) {
-        if (d1 == d3) {
-            return;                              // lineflat
-        }
-        drawIt = true;                           // st drawit
-        int[] table;
-        int[] brightTab;
-        boolean isLeft;
-        if (d3 > d1) {
-            table = rightSide;                   // lineonright
-            brightTab = rightBrightTab;
-            isLeft = false;
-        } else {
-            table = leftSide;
-            brightTab = leftBrightTab;
-            isLeft = true;
-            int t = d1; d1 = d3; d3 = t;         // exg d1,d3
-            t = d0; d0 = d2; d2 = t;             // exg d0,d2
-        }
-        // Both branches start at the brightness of whichever end came out on
-        // top: lineonright begins at fbr, and the left branch begins at sbr
-        // because the exchange has already put the second corner first.
-        int startBr = isLeft ? sbr : fbr;
-        int endBr = isLeft ? fbr : sbr;
+    /**
+     * Steps one edge down the screen, from its upper end to its lower one.
+     *
+     * @param isLeft which of the two span tables it fills
+     */
+    private void walkEdge(boolean isLeft, int column, int fromRow, int fromBright,
+                          int toColumn, int toRow, int toBright) {
+        int[] table = isLeft ? leftSide : rightSide;
+        int[] brightTab = isLeft ? leftBrightTab : rightBrightTab;
+        top = Math.min(top, fromRow);
+        bottom = Math.max(bottom, toRow);
 
-        if (d1 < top) {                          // cmp.w top,d1 / bge .nonewtop
-            top = d1;
-        }
-        if (d3 > bottom) {                       // cmp.w bottom,d3 / ble .nonewbot
-            bottom = d3;
-        }
-
-        int dy = M68k.w(d3 - d1);                // sub.w d1,d3
-        int dx = M68k.w(d2 - d0);                // sub.w d0,d2
-        if (dy == 0) {
-            return;
-        }
+        int rows = (short) (toRow - fromRow);
+        int dx = (short) (toColumn - column);
         boolean goingLeft = dx < 0;
-        if (isLeft) {
-            d0 = M68k.w(d0 - 1);                 // sub.w #1,d0, only on this side
-        }
+        int direction = goingLeft ? -1 : 1;
         if (goingLeft) {
-            dx = M68k.w(-dx);                    // neg.w d2
+            dx = (short) -dx;
+        }
+        if (isLeft) {
+            column = (short) (column - 1);
         }
 
-        // Which of the four loops runs decides whether the column is stored
-        // before or after it steps. It is not the direction alone: the left
-        // table stores first when going right, the right table when going left.
+        // Whether the column is stored before or after it steps. It is not the
+        // direction alone: the left table stores first when going right, the
+        // right table when going left.
         boolean writeBefore = isLeft != goingLeft;
 
-        int div = M68k.divs(M68k.extL(dx), dy);
-        int whole = M68k.w(div);                 // move.w d2,d6 : the quotient
-        int rem = M68k.w(div >> 16);             // swap d2 : the remainder
-        int acc = dy;                            // move.w d3,d4
-        int rows = M68k.w(dy - 1);               // move.w d3,d5 / subq #1,d5
-        int bigStep = M68k.w(whole + 1);         // move.w d6,d1 / addq #1,d1
+        int whole = (short) (dx / rows);
+        int remainder = (short) (dx % rows);
+        int error = rows;
 
-        // ext.l d2 / asl.w #8 / asl.w #3 / divs d3 / ext.l / asl.l #5: the
-        // brightness step as 16.16. The two word shifts run on the low word
-        // only, so a large corner difference wraps there -- which is what the
-        // original does and what the tables were authored against.
-        int step = 0;
-        if (gouraud) {
-            int b = M68k.extL(M68k.w(endBr - startBr));
-            b = M68k.aslW(b, 8);
-            b = M68k.aslW(b, 3);
-            step = M68k.aslL(M68k.extL(M68k.w(M68k.divsInto(b, dy))), 5);
-        }
-        // moveq #0,d1 / move.w sbr,d1 / swap d1: zero-extended, then the
-        // integer part moves to the high word
-        int bacc = M68k.uw(startBr) << 16;
+        int bright = fromBright << 16;           // 16.16
+        int brightStep = gouraud ? brightStep(toBright - fromBright, rows) : 0;
 
-        int row = d1;
-        for (int n = rows; n >= 0; n--) {
+        for (int row = fromRow; row < fromRow + rows; row++) {
             if (row < 0 || row >= table.length) {
                 break;
             }
             if (writeBefore) {
-                table[row] = d0;
+                table[row] = column;
             }
             if (gouraud) {
-                brightTab[row] = M68k.w(bacc >> 16);   // swap d1 / move.w d1,(a4)+
-                bacc += step;                          // add.l d2,d1
+                brightTab[row] = bright >> 16;
+                bright += brightStep;
             }
-            acc = M68k.w(acc - rem);
-            if (acc < 0) {
-                d0 = M68k.w(goingLeft ? d0 - bigStep : d0 + bigStep);
-                acc = M68k.w(acc + dy);
-            } else {
-                d0 = M68k.w(goingLeft ? d0 - whole : d0 + whole);
+            int step = whole;
+            error = (short) (error - remainder);
+            if (error < 0) {
+                error = (short) (error + rows);
+                step++;
             }
+            column = (short) (column + direction * step);
             if (!writeBefore) {
-                table[row] = d0;
+                table[row] = column;
             }
-            row++;
         }
+    }
+
+    /**
+     * How much the brightness changes a row, as 16.16.
+     *
+     * The difference is scaled up by eleven bits before the division and by five
+     * after. The first of those wraps inside the low sixteen bits with the sign
+     * left standing above them, so a large corner difference comes out wrong --
+     * which is what the original does and what the levels were lit against.
+     */
+    private static int brightStep(int difference, int rows) {
+        int delta = (short) difference;
+        int scaled = (delta & 0xffff0000) | ((delta << 11) & 0xffff);
+        return Fixed.divide(scaled, rows) << 5;
     }
 
     /** One row of a surface, ready for the span filler. */
@@ -519,90 +454,49 @@ public final class FloorDraw {
         rows.clear();
         rowsClipped = 0;
         if (!drawIt) {
-            return;                              // tst.b drawit / beq dontdrawfloor
-        }
-
-        int d1 = top;
-        int d7 = bottom;
-
-        if (setup.above) {
-            int d3 = M68k.w(EngineState.CENTRE_Y - s.topClip);
-            int d4 = M68k.w(EngineState.CENTRE_Y - s.botClip);
-            if (d1 >= d3 || d7 < d4) {
-                return;
-            }
-            if (d1 < d4) {
-                d1 = d4;                         // .nocliptoproof
-            }
-            if (d7 >= d3) {
-                d7 = d3;
-            }
-        } else {
-            int d4 = M68k.w(s.botClip - EngineState.CENTRE_Y);
-            if (d1 >= d4) {
-                return;
-            }
-            int d3 = M68k.w(s.topClip - EngineState.CENTRE_Y);
-            if (d1 < d3) {
-                d1 = d3;                         // .nocliptopfloor
-            }
-            if (d7 <= d3) {
-                return;
-            }
-            if (d7 >= d4) {
-                d7 = d4;                         // .noclipbotfloor
-            }
-        }
-
-        // doneclip
-        int count = M68k.w(d7 - d1);
-        if (count <= 0) {
             return;
         }
-        int scaled = M68k.muls(setup.distAddr, 64);   // muls #64,d0
 
-        for (int i = 0; i < count; i++) {
-            int r = d1 + i;
-            if (r < 0 || r >= leftSide.length) {
-                continue;
+        // the rows the clip leaves, counted from the horizon outwards
+        int nearest, furthest;
+        if (setup.above) {
+            nearest = EngineState.CENTRE_Y - s.botClip;
+            furthest = EngineState.CENTRE_Y - s.topClip;
+            if (bottom < nearest) {
+                return;
             }
-            int l = leftSide[r];
-            int rt = rightSide[r];
-            if (l == Integer.MIN_VALUE || rt == Integer.MIN_VALUE) {
-                rowsClipped++;
-                continue;
+        } else {
+            nearest = s.topClip - EngineState.CENTRE_Y;
+            furthest = s.botClip - EngineState.CENTRE_Y;
+            if (bottom <= nearest) {
+                return;
             }
+        }
+        if (top >= furthest) {
+            return;
+        }
+        int from = Math.max(top, nearest);
+        int to = Math.min(bottom, furthest);
 
-            // dofloor: the right edge is exclusive, both ends clipped
-            int d2 = M68k.w(rt + 1);
-            if (d2 <= s.leftClip) {
+        for (int row = Math.max(0, from); row < to && row < leftSide.length; row++) {
+            if (leftSide[row] == Integer.MIN_VALUE || rightSide[row] == Integer.MIN_VALUE) {
                 rowsClipped++;
                 continue;
             }
-            if (d2 > s.rightClip) {
-                d2 = s.rightClip;                // noclipright
-            }
-            int dl = l;
-            if (dl >= s.rightClip) {
+            // the right edge is exclusive, both ends clipped
+            int left = Math.max(leftSide[row], s.leftClip);
+            int right = Math.min((short) (rightSide[row] + 1), s.rightClip);
+            if (right <= left) {
                 rowsClipped++;
                 continue;
             }
-            if (dl < s.leftClip) {
-                dl = s.leftClip;                 // noclipleft
-            }
-            if (d2 <= dl) {
-                rowsClipped++;
-                continue;
-            }
-
-            // the row's depth, with the horizon row held away from zero
-            int divisor = r == 0 ? 1 : r;
 
             Row out = new Row();
-            out.row = r;
-            out.left = dl;
-            out.right = d2;
-            out.depth = M68k.w(M68k.divsInto(scaled, divisor));
+            out.row = row;
+            out.left = left;
+            out.right = right;
+            // the horizon row is held away from zero
+            out.depth = Fixed.divide(setup.distAddr * 64, Math.max(1, row));
             rows.add(out);
         }
     }
@@ -624,16 +518,9 @@ public final class FloorDraw {
      * {@code floorpalscaled} holds, so the two agree without clamping twice.
      */
     public static int floorShadeRow(int lightType, int depth) {
-        int d1 = M68k.w(lightType + 5);          // move.w lighttype,d1 / add.w #5,d1
-        int d2 = M68k.w(depth) >> 8;             // asr.w #8,d2
-        d1 = M68k.w(d1 + d2);
-        if (d1 < 0) {                            // bge .fixedbright
-            d1 = 0;
-        }
-        if (d1 > 28) {                           // cmp.w #28,d1 / ble .smallbright
-            d1 = 28;
-        }
-        return (d1 + 1) / 2;                     // floorbright: 512 * ((i+1)/2)
+        int bright = (short) (lightType + 5) + (depth >> 8);
+        bright = Math.max(0, Math.min(28, bright));
+        return (bright + 1) / 2;
     }
 
     /** Where a span starts in the tile, and how far it steps per column. */
@@ -659,64 +546,44 @@ public final class FloorDraw {
      * them into one word -- a 64 by 64 tile inside a plane 256 texels wide, which
      * is the shape the floor sheet actually has.
      *
-     * @param depth the row's depth, {@code d0} on entry
+     * @param depth the row's depth
      * @param scale the surface's {@code scaleval}
      */
     public Walk walkFor(int depth, int scale, int leftEdge) {
         Walk w = new Walk();
+        int acrossX = scaled(Fixed.mul(depth, s.cosval), scale);
+        int acrossZ = scaled(-Fixed.mul(depth, s.sinval), scale);
+        int startX = -(acrossZ + threeQuarters(acrossX));
+        int startZ = acrossX - threeQuarters(acrossZ);
 
-        int d1 = M68k.muls(depth, s.cosval);     // change in x across the width
-        int d2 = -M68k.muls(depth, s.sinval);    // change in z, negated
-
-        // scaleprog: a positive scale shifts left, a negative one right
-        if (scale > 0) {
-            d1 = M68k.aslL(d1, scale);
-            d2 = M68k.aslL(d2, scale);
-        } else if (scale < 0) {
-            d1 = M68k.asrL(d1, -scale);
-            d2 = M68k.asrL(d2, -scale);
-        }
-
-        int d3 = d1;                             // z cos
-        int d5 = d3;
-        int d6 = M68k.asrL(d3, 1);
-        d3 = M68k.asrL(d3 + d6, 1);              // three quarters of z cos
-
-        int d4 = d2;                             // z sin
-        d6 = M68k.asrL(d4, 1) + d4;              // three halves of z sin
-        d4 = -(d4 + d3);                         // start x
-        d6 = M68k.asrL(d6, 1);                   // three quarters of z sin
-        d5 = d5 - d6;                            // start z
-
-        w.smoothX = M68k.w(d4);                  // startsmoothx
-        w.smoothZ = M68k.w(d5);                  // startsmoothz
-
-        int hiX = M68k.w(M68k.swap(d4));         // swap d4
-        int hiZ = M68k.asrL(d5, 8);              // asr.l #8,d5
-        hiZ = M68k.w(hiZ + s.szoff);             // add.w szoff,d5
-        hiX = M68k.w(hiX + s.sxoff);             // add.w sxoff,d4
-        hiX &= 63;                               // and.w #63,d4
-        hiZ &= 63 * 256;                         // and.w #63*256,d5
-        w.start = (hiZ & 0xff00) | (hiX & 0xff); // move.b d4,d5
-
-        w.stepX = M68k.asrL(d1, 6);              // asr.l #6,d1
-        w.stepZ = M68k.asrL(d2, 6);
-
-        // leftedge scales the walk forward to the span's first column
+        w.smoothX = (short) startX;
+        w.smoothZ = (short) startZ;
+        int u = ((startX >> 16) + s.sxoff) & 63;
+        int v = ((startZ >> 8) + s.szoff) & (63 << 8);
+        w.start = v | u;
+        w.stepX = acrossX >> 6;
+        w.stepZ = acrossZ >> 6;
         if (leftEdge != 0) {
             w.start = advance(w.start, w.stepX, w.stepZ, leftEdge);
         }
         return w;
     }
 
-    /** Steps a packed index forward, wrapping u at 64 and v at 64 rows of 256. */
-    public static int advance(int index, int stepX, int stepZ, int columns) {
-        int u = (index & 0xff) + M68k.asrL(stepX * columns, 16);
-        int v = ((index >> 8) & 0xff) + M68k.asrL(stepZ * columns, 16);
-        return ((v & 63) << 8) | (u & 63);
+    /** The surface's own scale: a shift, up when positive and down when negative. */
+    static int scaled(int value, int scale) {
+        return scale >= 0 ? value << scale : value >> -scale;
     }
 
-    /** Brightness levels {@code brightentab} holds, 256 entries each. */
+    private static int threeQuarters(int value) {
+        return (value + (value >> 1)) >> 1;
+    }
+
+    /** Steps a packed index forward, wrapping u at 64 and v at 64 rows of 256. */
+    public static int advance(int index, int stepX, int stepZ, int columns) {
+        int u = (index & 0xff) + (stepX * columns >> 16);
+        int v = ((index >> 8) & 0xff) + (stepZ * columns >> 16);
+        return ((v & 63) << 8) | (u & 63);
+    }
 
     /** Texture indices pass one leaves for pass two, one per column slot. */
     private final byte[] indexBuffer =
@@ -730,103 +597,79 @@ public final class FloorDraw {
     /** Colours written that came out black, and the indices behind them. */
     public int coloursBlack, indexZero;
 
-    /** One row's walk: where it starts, how it steps, and the fraction it carries. */
+    /**
+     * A walk along one row of a surface, a screen column at a time.
+     *
+     * The position in the tile is whole texels, {@link #u} and {@link #v}, and
+     * a sixteen-bit fraction of each. Stepping it is not two plain additions:
+     * the whole parts share one sixteen-bit number, {@code v} in the high byte,
+     * so a {@code u} that runs past its six bits carries on into {@code v}'s
+     * byte; and when the fraction of {@code v} overflows, {@code v} moves on one
+     * column late. Both are the original's, and both show in the texture.
+     */
     public static final class RowWalk {
-        /** The packed coordinate, v in bits 8-13 and u in bits 0-5. */
-        public int acc;
-        /** The packed step, with the z fraction in the high half. */
-        public int step;
-        /** The same step with one more v, for the carry copy of the loop. */
-        public int stepPlus;
-        /** The horizontal fraction accumulator and its per-column step. */
-        public int frac, fracStep;
+        private int uv, uFraction, vFraction;
+        private final int uvStep, uFractionStep, vFractionStep;
+        private boolean vOverflowed;
+
+        private RowWalk(int x, int z, int stepX, int stepZ) {
+            uv = ((z >> 8) & (63 << 8)) | ((x >> 16) & 63);
+            uFraction = x & 0xffff;
+            vFraction = z & 0xffff;
+            uvStep = (((stepZ >> 8) & (63 << 8)) + (stepX >> 16)) & 0xffff;
+            uFractionStep = stepX & 0xffff;
+            vFractionStep = stepZ & 0xffff;
+        }
+
+        /** Texel across the tile, 0 to 63. */
+        public int u() {
+            return uv & 63;
+        }
+
+        /** Texel down the tile, 0 to 63. */
+        public int v() {
+            return (uv >> 8) & 63;
+        }
+
+        /** Both at once, {@code v} in the high byte. */
+        public int packed() {
+            return uv;
+        }
+
+        /** Moves on one column. */
+        public void step() {
+            uFraction += uFractionStep;
+            int whole = uv + (uFraction >>> 16)
+                      + (vOverflowed ? (uvStep + 256) & 0xffff : uvStep);
+            uFraction &= 0xffff;
+            vFraction += vFractionStep + (whole >>> 16);
+            vOverflowed = vFraction > 0xffff;
+            vFraction &= 0xffff;
+            uv = whole & TILE_MASK;
+        }
     }
 
     /**
-     * {@code pastfloorbright} up to the point where the pixel loop starts.
+     * Where a row starts in the tile, and how it steps: everything in
+     * {@code pastfloorbright} before the pixel loop.
+     *
+     * A row is at a single depth, so the world moves a fixed amount across the
+     * whole width of the screen, and a column is a sixty-fourth of that. The
+     * start is three quarters of that width back along each axis, which is what
+     * puts the sample at the middle of the leftmost texel, not on its corner.
      *
      * Kept apart so a check can drive the real arithmetic rather than a copy of
      * it -- two hand copies of this disagreed with each other once already, and
      * the copy was the one that was wrong.
      */
     public RowWalk rowWalk(int depth, int scaleVal, int leftEdge) {
-        int d0 = depth;
-
-
-            // How far the world moves across the whole screen width at this depth
-            int d1 = M68k.muls(d0, M68k.w(s.cosval));      // change in x
-            int d2 = -M68k.muls(d0, M68k.w(s.sinval));     // change in z
-
-            // scaleprog: a signed shift, up for a positive scaleval
-            if (scaleVal > 0) {
-                d1 = M68k.aslL(d1, scaleVal);
-                d2 = M68k.aslL(d2, scaleVal);
-            } else if (scaleVal < 0) {
-                d1 = M68k.asrL(d1, -scaleVal);
-                d2 = M68k.asrL(d2, -scaleVal);
-            }
-
-            // The left edge of the row in world space: three quarters of one
-            // step back along each axis, which is what puts the sample at the
-            // middle of the leftmost texel rather than on its corner.
-            int d3 = d1;                                   // z cos
-            int d6 = M68k.asrL(d3, 1);
-            int d5 = d1;
-            d3 = M68k.asrL(d3 + d6, 1);                    // three quarters of zcos
-
-            int d4 = d2;                                   // z sin
-            d6 = M68k.asrL(d4, 1);
-            d6 = d4 + d6;                                  // one and a half zsin
-            d4 = -(d4 + d3);                               // start x
-            d6 = M68k.asrL(d6, 1);                         // three quarters of zsin
-            d5 = d5 - d6;                                  // start z
-
-            d4 = d4 + s.sxoff;                             // add.l sxoff,d4
-            d5 = d5 + s.szoff;
-
-            // moveq #0,d6 / move.w leftedge,d6: step to the clipped left edge
-            int leftEdge2 = M68k.uw(leftEdge);
-            if (leftEdge2 != 0) {
-                int keepX = d1, keepZ = d2;
-                d4 = d4 + M68k.asrL((int) ((long) leftEdge2 * d1), 6);
-                d5 = d5 + M68k.asrL((int) ((long) leftEdge2 * d2), 6);
-                d1 = keepX;
-                d2 = keepZ;
-            }
-
-            int startSmoothX = M68k.w(d4);
-            int startSmoothZ = M68k.w(d5);
-
-            // Pack the world position into one word: u in the low six bits,
-            // v in bits 8 to 13, so one indexed byte read reaches the tile.
-            d4 = M68k.swap(d4);
-            d5 = M68k.asrL(d5, 8);
-            d4 = M68k.setW(d4, M68k.w(d4) & 63);
-            d5 = M68k.setW(d5, M68k.w(d5) & (63 * 256));
-            d5 = (d5 & ~0xff) | (d4 & 0xff);               // move.b d4,d5
-
-            // The per-column step, packed the same way
-            d1 = M68k.asrL(d1, 6);
-            d2 = M68k.asrL(d2, 6);
-            int a4 = M68k.w(d1);                           // x step
-            int a5 = M68k.w(d2);                           // z step
-            d2 = M68k.asrL(d2, 8);
-            d2 = M68k.setW(d2, M68k.w(d2) & 0x3f00);
-            d1 = M68k.swap(d1);
-            d2 = M68k.setW(d2, M68k.w(d2) + M68k.w(d1));
-
-            d5 = M68k.setW(d5, M68k.w(d5) & MASK);
-            d5 = M68k.swap(M68k.setW(M68k.swap(d5), startSmoothZ));
-            d2 = M68k.swap(M68k.setW(M68k.swap(d2), a5));
-
-
-        RowWalk w = new RowWalk();
-        w.acc = d5;
-        w.step = d2;
-        w.stepPlus = M68k.setW(d2, M68k.w(d2) + 256);
-        w.frac = startSmoothX;
-        w.fracStep = a4;
-        return w;
+        int acrossX = scaled(Fixed.mul(depth, s.cosval), scaleVal);
+        int acrossZ = scaled(-Fixed.mul(depth, s.sinval), scaleVal);
+        int x = s.sxoff - (acrossZ + threeQuarters(acrossX));
+        int z = s.szoff + acrossX - threeQuarters(acrossZ);
+        x += leftEdge * acrossX >> 6;
+        z += leftEdge * acrossZ >> 6;
+        return new RowWalk(x, z, acrossX >> 6, acrossZ >> 6);
     }
 
     /**
@@ -857,43 +700,24 @@ public final class FloorDraw {
 
         for (Row r : rows) {
             RowWalk w = rowWalk(r.depth, scaleVal, r.left);
-            int d5 = w.acc;
-            int d2 = w.step;
-            int d6plus = w.stepPlus;
-            int d3 = w.frac;
-            int a4 = w.fracStep;
-            boolean carry = false;
             int row = screenRow(r.row, setup);
-
-            for (int x = r.left; x < r.right; x++) {
-                d5 = M68k.setW(d5, M68k.w(d5) & MASK);     // and.w d1,d5
-                int packed = M68k.uw(d5);
-                int idx;
+            for (int x = r.left; x < r.right; x++, w.step()) {
+                int index;
                 if (water != null) {
-                    // add.w wateroff,d5, then the word read
-                    int at = M68k.uw(M68k.w(packed + waterOff)) & MASK;
-                    idx = (water.pattern(at, waterOff / 8) >> 8) & 0x0f;
+                    int at = (w.packed() + waterOff) & TILE_MASK;
+                    index = (water.pattern(at, waterOff / 8) >> 8) & 0x0f;
                 } else {
-                    idx = sheet.index(packed & 63, (packed >> 8) & 63, tile);
+                    index = sheet.index(w.u(), w.v(), tile);
                 }
-                if (idx == 0) {
+                if (index == 0) {
                     indexZero++;
                 }
                 int slot = slotOf(x, row);
                 if (slot >= 0) {
-                    indexBuffer[slot] = (byte) idx;
+                    indexBuffer[slot] = (byte) index;
                     written[slot] = true;
                     indicesWritten++;
                 }
-
-                // add.w a4,d3 / addx.l d2,d5
-                int sum = M68k.uw(d3) + M68k.uw(a4);
-                d3 = M68k.setW(d3, sum);
-                int step = carry ? d6plus : d2;
-                long total = (d5 & 0xffffffffL) + (step & 0xffffffffL)
-                           + (sum >>> 16);
-                carry = (total >>> 32) != 0;
-                d5 = (int) total;
             }
         }
     }
@@ -919,29 +743,18 @@ public final class FloorDraw {
      * @param wtan  the ripple phase, advancing by 640 a frame
      */
     public void rippleWater(Setup setup, int wtan) {
-        // move.w #39,d7 / sub.w top,d7 / move.w d7,disttobot
-        distToBot = M68k.w(39 - top);
+        distToBot = EngineState.CENTRE_Y - 1 - top;
         for (Row r : rows) {
             int row = screenRow(r.row, setup);
 
-            // move.w dst,d0 / asl.w #7,d0 / add.w wtan,d0 / and.w #8191,d0
-            int phase = M68k.w(M68k.aslW(r.depth, 7) + wtan) & 8191;
-            int d0 = M68k.extL(sineFor(phase));
+            // how many rows away to look: a sine of the depth, weaker further off
+            int phase = ((r.depth << 7) + wtan) & 8191;
+            int away = (Fixed.divide(sineFor(phase), r.depth + 300) >> 6) + 2;
+            // never past the bottom of the surface
+            away = Math.min(away, distToBot - 1);
+            distToBot--;
 
-            // move.w dst,d3 / add.w #300,d3 / divs d3,d0 / asr.w #6,d0 / addq #2,d0
-            int d3 = M68k.w(r.depth + 300);
-            d0 = M68k.w(M68k.divsInto(d0, d3));
-            d0 = M68k.w(M68k.asrW(d0, 6) + 2);
-
-            // cmp.w disttobot,d0 / blt oknotoffbototot / move.w disttobot,d0
-            // / subq #1,d0
-            if (d0 >= distToBot) {
-                d0 = M68k.w(distToBot - 1);
-            }
-            distToBot = M68k.w(distToBot - 1);   // sub.w #1,disttobot
-
-            // tst.w above / beq nonnnnneg / neg.l d0
-            int step = setup.above ? -d0 : d0;
+            int step = setup.above ? -away : away;
             int from = row + step;
             if (from < 0 || from >= EngineState.VIEW_ROWS) {
                 continue;
@@ -974,7 +787,7 @@ public final class FloorDraw {
      * pattern and the level are the engine's; only this arithmetic is a stand-in,
      * and {@link #WATER_DEPTH} is the knob for how heavy it looks.
      */
-    private static int darken(int colour, int level) {
+    static int darken(int colour, int level) {
         int scale = 16 - ((level * WATER_DEPTH) / 16);
         int r = (((colour >> 8) & 0xf) * scale) >> 4;
         int g = (((colour >> 4) & 0xf) * scale) >> 4;
@@ -993,31 +806,26 @@ public final class FloorDraw {
     }
 
     /**
-     * {@code move.l #SineTable,a0 / move.w (a0,d0.w),d0}: the index is a byte
-     * offset, so the masked phase is halved to reach an entry.
+     * The phase counts 8192 to the turn and the table 4096, so it is halved to
+     * reach an entry.
      */
     private int sineFor(int phase) {
         return sine == null ? 0 : sine.sin(phase >> 1);
     }
 
-    /** {@code move.w #%11111100111111,d1}: six bits of u and six of v. */
-    private static final int MASK = 0x3f3f;
-
+    /** Six bits of u and six of v, a byte apart. */
+    private static final int TILE_MASK = 0x3f3f;
 
     /**
      * Pass two in Gouraud mode: {@code dofloorGOUR} and {@code acrossscrngour}.
      *
      * The flat path picks one palette row for the row; this one picks a row for
-     * each end and slides between them. The slide is done in a single register:
-     * its low byte holds the texel, bits 8 upwards the palette row, and the rest
-     * a fraction, so {@code move.b} can drop a new texel in without disturbing
-     * the row and one {@code add.l} advances both the fraction and, on carry,
-     * the row. That is why the row is stored shifted left by eight.
+     * each end and slides between them, with {@link ShadeSlide}.
      *
      * {@code lighttype} is not added here -- the line is commented out in the
      * original -- so zone brightness reaches a Gouraud floor only through the
-     * corner values, and the distance term is {@code asr.w #7} rather than the
-     * flat path's {@code #8}.
+     * corner values, and the distance term is a 128th of the depth rather than
+     * the flat path's 256th.
      */
     public void convertIndicesGouraud(FloorTexture sheet, Setup setup) {
         coloursWritten = 0;
@@ -1029,57 +837,29 @@ public final class FloorDraw {
             if (tabRow < 0 || tabRow >= leftBrightTab.length) {
                 continue;
             }
-            // move.w d2,d5 / sub.w (a4),d5 / addq #1,d5: the unclipped width
-            int span = M68k.w(M68k.w(rightSide[tabRow] - leftSide[tabRow]) + 1);
+            // the width before clipping, and how much of it the left clip took
+            int span = (short) (rightSide[tabRow] - leftSide[tabRow]) + 1;
             if (span <= 0) {
                 continue;
             }
-            // d6: how many columns the left clip cut away
-            int cut = 0;
-            if (leftSide[tabRow] < s.leftClip) {
-                cut = M68k.w(M68k.w(s.leftClip - 1) - leftSide[tabRow]);
-            }
+            int cut = leftSide[tabRow] < s.leftClip
+                    ? (short) (s.leftClip - 1 - leftSide[tabRow]) : 0;
 
-            int d2 = M68k.w(M68k.asrW(r.depth, 7));       // asr.w #7,d2
+            int far = r.depth >> 7;
+            ShadeSlide shade = new ShadeSlide(shadeRowOf(leftBrightTab[tabRow] + far),
+                                              shadeRowOf(rightBrightTab[tabRow] + far),
+                                              span, cut);
 
-            int left = clampRow(M68k.w(leftBrightTab[tabRow] + d2));
-            int right = clampRow(M68k.w(rightBrightTab[tabRow] + d2));
-
-            int delta = M68k.w(right - left);
-            int bright = M68k.aslW(left, 8);              // asl.w #8,d1
-            int d3 = M68k.swap(M68k.setW(0, delta));      // swap d3
-            int stepWord;
-            if (d3 > 0) {
-                stepWord = M68k.w(M68k.divsInto(M68k.asrL(d3, 5), span));
-            } else {
-                int t = M68k.asrL(-d3, 5);
-                stepWord = M68k.w(-M68k.w(M68k.divsInto(t, span)));
-            }
-            // muls d3,d6 / add.w #256*8,d6 / asr.w #3,d6 / clr.b d6
-            int skew = M68k.w(M68k.muls(stepWord, cut) + 256 * 8);
-            skew = M68k.asrW(skew, 3) & 0xff00;
-            bright = M68k.w(bright + skew);
-
-            // ext.l d3 / asl.l #5 / swap / asl.w #8
-            int step = M68k.aslL(M68k.extL(stepWord), 5);
-            step = M68k.swap(step);
-            step = M68k.aslW(step, 8);
-
-            int acc = bright;                             // move.l leftbright,d0
             int rowAt = s.rowStart(row);
             for (int x = r.left; x < r.right; x++) {
-                int screen = rowAt + EngineState.columnWord(x);
+                shade.step();
                 int slot = slotOf(x, row);
                 if (slot < 0 || !written[slot]) {
-                    acc = advanceBright(acc, step);
                     continue;
                 }
-                // move.b (a0,d5.w*4),d0: only the low byte changes
-                acc = (acc & ~0xff) | (indexBuffer[slot] & 0xff);
-                acc = advanceBright(acc, step);
+                int screen = rowAt + EngineState.columnWord(x);
                 if (screen >= 0 && screen < s.screen.length) {
-                    int at = M68k.uw(acc);
-                    int c = sheet.colour(at >> 8, at & 0xff);
+                    int c = sheet.colour(shade.row(), indexBuffer[slot] & 0xff);
                     s.screen[screen] = (short) c;
                     coloursWritten++;
                     if (c == 0) {
@@ -1090,28 +870,53 @@ public final class FloorDraw {
         }
     }
 
-    /** {@code add.l d1,d0 / bcc.s .nomoreb / add.w #256,d0}. */
-    private static int advanceBright(int acc, int step) {
-        long sum = (acc & 0xffffffffL) + (step & 0xffffffffL);
-        int out = (int) sum;
-        if ((sum >>> 32) != 0) {
-            out = M68k.setW(out, M68k.w(out) + 256);
+    /**
+     * The palette row sliding from one end of a span to the other.
+     *
+     * The row is eight bits and the fraction sixteen, and the fraction's carry
+     * goes into the row in the same step while the row's goes into the fraction:
+     * stepping down is adding a number just short of 256 and wrapping.
+     */
+    private static final class ShadeSlide {
+        private int row, fraction;
+        private final int rowStep, fractionStep;
+
+        /**
+         * @param span columns between the two ends, before clipping
+         * @param cut  columns of it that the clip took off the left
+         */
+        ShadeSlide(int leftRow, int rightRow, int span, int cut) {
+            // the step in 2048ths of a row, rounded toward nought either way
+            int slope = Fixed.divide((rightRow - leftRow) << 11, span);
+            int skipped = (short) (Fixed.mul(slope, cut) + 256 * 8) >> 3;
+            int start = (short) ((leftRow << 8) + (skipped & 0xff00));
+            row = (start >> 8) & 0xff;
+            fraction = start < 0 ? 0xffff : 0;
+
+            int step = slope << 5;               // 16.16
+            rowStep = (step >> 16) & 0xff;
+            fractionStep = step & 0xffff;
         }
-        return out;
+
+        int row() {
+            return row;
+        }
+
+        void step() {
+            row += rowStep;
+            fraction += fractionStep + (row >> 8);
+            row = (row + (fraction >> 16)) & 0xff;
+            fraction &= 0xffff;
+        }
     }
 
-    /** {@code bge / moveq #0 / asr.w #1 / cmp.w #14 / move.w #14}. */
-    private static int clampRow(int v) {
-        if (v < 0) {
-            v = 0;
-        }
-        v = M68k.asrW(v, 1);
-        return Math.min(v, FLOOR_SHADES - 1);
+    /** A brightness as a row of the floor palette, two levels to a row. */
+    static int shadeRowOf(int bright) {
+        return Math.min(Math.max(0, (short) bright) >> 1, FLOOR_SHADES - 1);
     }
 
     /**
-     * Pass two: the palette lookup of {@code acrossscrn}, {@code move.w
-     * (a1,d0.w*2),(a3)}.
+     * Pass two: the palette lookup of {@code acrossscrn}.
      *
      * One palette row for the whole span, chosen by {@link #floorShadeRow}, and
      * one word written every four bytes -- the column slot the 416-byte stride

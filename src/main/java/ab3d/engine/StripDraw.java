@@ -3,10 +3,8 @@ package ab3d.engine;
 import ab3d.data.BuiltTables;
 import ab3d.data.GameData;
 import ab3d.data.WadTexture;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * {@code scrdrawlop} and {@code ScreenWallstripdraw}, transcribed from
@@ -40,7 +38,7 @@ import java.nio.file.Files;
 public final class StripDraw {
 
     /** Brightness is clamped to this before indexing the shade table. */
-    private static final int MAX_BRIGHT = 64;
+    static final int MAX_BRIGHT = 64;
 
     /**
      * {@code ffscrpickhowbright}, the {@code SCALE} macro's table: a brightness
@@ -48,7 +46,7 @@ public final class StripDraw {
      * steps share a row, and it saturates at row 31. Reading it as a proportion
      * of the range instead is off by a row over much of the scale.
      */
-    private static int shadeRowFor(int bright) {
+    static int shadeRowFor(int bright) {
         int row = (bright + 1) / 2;
         return Math.min(row, WadTexture.SHADES - 1);
     }
@@ -113,28 +111,21 @@ public final class StripDraw {
                 continue;
             }
 
-            // pastscrinto: the texture column, wrapped and offset by the tile
-            int u = M68k.w(sd.texColumnAt[i] >> 16) & w.horAnd;
-            int index = M68k.w(u + w.fromTile);
+            // the texture column, wrapped and offset by the tile
+            int u = (sd.texColumnAt[i] >> 16) & w.horAnd;
+            int index = (short) (u + w.fromTile);
             int strip = Math.floorMod(index / 3, strips);
             int sub = Math.floorMod(index, 3);
 
-            int depth = M68k.w(sd.depthAt[i] >> 16);
-            int top = M68k.w(sd.topAt[i] >> 16);
-            int bottom = M68k.w(sd.bottomAt[i] >> 16);
+            int depth = sd.depthAt[i] >> 16;
+            int top = sd.topAt[i] >> 16;
+            int bottom = sd.bottomAt[i] >> 16;
 
-            // move.w d2,d6 / asr.w #7,d6 / move.l (a0)+,d5 / swap d5 / ext.w d5.
-            // The gouraud term is sign-extended from its low BYTE, so it is
-            // limited to -128..127 and wraps past that; taking the whole word
-            // lets a bright wall run away instead of wrapping as it should.
-            int bright = M68k.w(M68k.asrW(M68k.w(depth), 7)
-                              + M68k.extW(M68k.swap(sd.brightAt[i])));
-            if (bright < 0) {
-                bright = 0;
-            } else if (bright > MAX_BRIGHT) {
-                bright = MAX_BRIGHT;
-            }
-            int shadeRow = shadeRowFor(bright);
+            // The gouraud term is a signed byte, so it is limited to -128..127
+            // and wraps past that; taking the whole word lets a bright wall run
+            // away instead of wrapping as it should.
+            int bright = (depth >> 7) + (byte) (sd.brightAt[i] >> 16);
+            int shadeRow = shadeRowFor(Math.max(0, Math.min(MAX_BRIGHT, bright)));
 
             drawColumn(column, top, bottom, depth, strip, sub, height, shadeRow, tex, w);
         }
@@ -146,35 +137,27 @@ public final class StripDraw {
     private void drawColumn(int column, int top, int bottom, int depth,
                             int strip, int sub, int height, int shadeRow,
                             WadTexture tex, WallDraw.Wall w) {
-        // cmp.w topclip,d6 / blt nostripq   (d6 is the bottom)
         if (bottom < s.topClip || top > s.botClip) {
             columnsClippedAway++;
             return;
         }
-        int end = Math.min(bottom, s.botClip);      // noclipbot
-        int start = Math.max(top, s.topClip);       // nocliptop
-        // sub.w d5,d6 / ble nostripq, then dbra d6 runs d6 + 1 times
-        int height68k = end - start;
-        if (height68k <= 0) {
+        int start = Math.max(top, s.topClip);
+        int end = Math.min(bottom, s.botClip);
+        if (end <= start) {
             columnsClippedAway++;
             return;
         }
-        int rows = height68k + 1;
 
-        if (depth < 0) {
-            depth = 0;
-        } else if (depth >= stepByDepth.length) {
-            depth = stepByDepth.length - 1;
-        }
+        depth = Math.max(0, Math.min(depth, stepByDepth.length - 1));
         int step = stepByDepth[depth];
         int base = baseByDepth[depth];
 
-        // gotoend: the walk starts at the clipped top row
+        // the walk starts at the clipped top row and takes in the bottom one
         int v = base + start * step;
 
         int screen = s.rowStart(start) + (xToCop[column] & 0xffff) / 2;
-        for (int r = 0; r < rows; r++) {
-            int texelRow = (M68k.w(v >> 16) + w.totalYoff) & w.valAnd;
+        for (int row = start; row <= end; row++) {
+            int texelRow = ((v >> 16) + w.totalYoff) & w.valAnd;
             int texel = tex.texel(strip, texelRow, height, sub);
             if (screen >= 0 && screen < s.screen.length) {
                 s.screen[screen] = (short) tex.colour(shadeRow, texel);
@@ -192,8 +175,6 @@ public final class StripDraw {
         return ((b[o] & 0xff) << 24) | ((b[o + 1] & 0xff) << 16)
              | ((b[o + 2] & 0xff) << 8) | (b[o + 3] & 0xff);
     }
-
-
 
     /** Anchor value the table is built around, kept for the check tool. */
     public int anchorAt(int depth) {

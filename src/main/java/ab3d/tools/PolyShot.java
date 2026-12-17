@@ -4,7 +4,7 @@ import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.Level;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 import java.awt.image.BufferedImage;
 import java.io.File;
@@ -25,7 +25,7 @@ public final class PolyShot {
         int wantSlot = args.length > 1 ? Integer.parseInt(args[1]) : -1;
 
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
 
         for (GameObject o : lv.objects) {
             if (o.isSprite() || o.pointIndex < 0
@@ -70,7 +70,7 @@ public final class PolyShot {
     }
 
     /** The view buffer as a picture, the 12-bit colours opened out to 24. */
-    private static BufferedImage picture(Frame68k frame) {
+    private static BufferedImage picture(Engine frame) {
         short[] screen = frame.state().screen;
         int w = EngineState.VIEW_COLUMNS;
         int h = EngineState.VIEW_ROWS;

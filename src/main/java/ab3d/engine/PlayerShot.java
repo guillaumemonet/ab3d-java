@@ -5,7 +5,6 @@ import ab3d.data.GameObject;
 import ab3d.data.GunData;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
-import ab3d.m68k.M68k;
 
 /**
  * {@code Player1Shot} and {@code CalcPLR1InLine}, from source/PLAYERSHOOT.s and
@@ -94,27 +93,17 @@ public final class PlayerShot {
                 dists[i] = 0;
                 continue;
             }
-            int d0 = M68k.w(lv.objectPointX[pt] - px);
-            int d1 = M68k.w(lv.objectPointZ[pt] - pz);
+            int dx = lv.objectPointX[pt] - px;
+            int dz = lv.objectPointZ[pt] - pz;
 
-            // across the line of sight, doubled and made positive
-            long d2 = (long) M68k.muls(d0, cosval) - M68k.muls(d1, sinval);
-            d2 += d2;
-            if (d2 < 0) {
-                d2 = -d2;
-            }
-            int across = (int) (d2 >> 16);          // swap d2
+            // across the line of sight, either way, and along it
+            long across = Math.abs((long) Fixed.mul(dx, cosval)
+                                   - Fixed.mul(dz, sinval)) >> 16;
+            long along = (long) Fixed.mul(dx, sinval) + Fixed.mul(dz, cosval);
+            int depth = (short) (along >> 14);
 
-            // along it
-            long along = ((long) M68k.muls(d0, sinval) + M68k.muls(d1, cosval)) << 2;
-            int depth = (short) (along >> 16);      // swap d1
-
-            boolean ok = depth > 0;                 // tst.w d1 / ble
-            if (ok) {
-                int half = M68k.asrW(across, 1);
-                ok = half <= boxes.width(lv.data.u8(base + TYPE));
-            }
-            inLine[i] = ok;
+            inLine[i] = depth > 0
+                    && across <= boxes.width(lv.data.u8(base + TYPE));
             dists[i] = depth;
         }
     }
@@ -264,12 +253,12 @@ public final class PlayerShot {
         if (pt < 0 || pt >= lv.objectPointX.length) {
             return false;
         }
-        long dx = M68k.w(lv.objectPointX[pt] - px);
-        long dz = M68k.w(lv.objectPointZ[pt] - pz);
-        long d1 = (dx * dx + dz * dz) >> 6;
+        long dx = (short) (lv.objectPointX[pt] - px);
+        long dz = (short) (lv.objectPointZ[pt] - pz);
+        long needed = (dx * dx + dz * dz) >> 6;
         rand = rand * 1103515245 + 12345;
-        long d0 = ((rand >>> 16) & 0x7fff) * 2L;
-        return d0 > d1;                             // cmp.l d1,d0 / bgt .hitplr
+        long rolled = ((rand >>> 16) & 0x7fff) * 2L;
+        return rolled > needed;
     }
 
     /** {@code move.b 6(a6),d0 / add.b d0,damagetaken(a5)}. */
@@ -283,7 +272,7 @@ public final class PlayerShot {
     public int damageDealt;
 
     /**
-     * {@code divs d1,d5}: how fast the bullet must rise to meet the target.
+     * How fast the bullet must rise to meet the target.
      *
      * The distance is shifted right by the bullet's speed rather than divided by
      * it, so the speed field is a shift count, and a distance that shifts down
@@ -291,22 +280,13 @@ public final class PlayerShot {
      */
     private static int verticalSpeed(int dist, long yDiff, int playerHeight,
                                      int speed) {
-        long d5 = yDiff - playerHeight + AIM_RISE;
-        int d1 = M68k.asrW(dist, speed & 15);
-        if (d1 <= 0) {
-            d1 = 1;                                 // moveq #1,d1
-        }
-        return (int) (d5 / d1);
+        int time = Math.max(1, dist >> (speed & 15));
+        return (int) ((yDiff - playerHeight + AIM_RISE) / time);
     }
 
-    /** {@code sub.w TempFrames,d1 ... sub.b #1,PLR1_GunFrame}, after the draw. */
+    /** Counts the gun's animation down, after the draw: one more than the frames. */
     public void ageGunFrame(int frames) {
-        int d1 = gunFrame - frames;
-        if (d1 <= 0) {
-            gunFrame = 0;
-            return;
-        }
-        gunFrame = d1 - 1;                          // the extra one, below .nn
+        gunFrame = Math.max(0, gunFrame - frames - 1);
     }
 
     /** The sine table, kept so the caller need not pass it twice. */

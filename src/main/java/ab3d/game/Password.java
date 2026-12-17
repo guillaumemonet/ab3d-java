@@ -51,25 +51,25 @@ public final class Password {
      * The loop runs over bits six down to nought and flips bit seven on each set
      * bit, so bit seven ends up holding the parity of the rest.
      */
-    public static int parity(int d0) {
-        d0 &= 0xff;
+    public static int parity(int value) {
+        value &= 0xff;
         for (int bit = 6; bit >= 0; bit--) {
-            if ((d0 & (1 << bit)) != 0) {
-                d0 ^= 0x80;                       // bchg #7,d0
+            if ((value & (1 << bit)) != 0) {
+                value ^= 0x80;                       // bchg #7,value
             }
         }
-        return d0;
+        return value;
     }
 
     /** {@code CHECKPARITY}: true when bit seven agrees with the other seven. */
-    public static boolean parityOk(int d0) {
-        int d2 = 0;
+    public static boolean parityOk(int value) {
+        int parity = 0;
         for (int bit = 6; bit >= 0; bit--) {
-            if ((d0 & (1 << bit)) != 0) {
-                d2 ^= 0x80;
+            if ((value & (1 << bit)) != 0) {
+                parity ^= 0x80;
             }
         }
-        return (d0 & 0x80) == d2;
+        return (value & 0x80) == parity;
     }
 
     /**
@@ -99,8 +99,8 @@ public final class Password {
     }
 
     /** {@code eor.b #%10110101,d0 / neg.b d0 / add.b #50,d0}. */
-    public static int check(int d0) {
-        return (-((d0 ^ CHECK_EOR) & 0xff) + CHECK_ADD) & 0xff;
+    public static int check(int value) {
+        return (-((value ^ CHECK_EOR) & 0xff) + CHECK_ADD) & 0xff;
     }
 
     /**
@@ -114,17 +114,17 @@ public final class Password {
         int[] b = buffer(s);
         int[] pass = new int[BYTES];
         for (int i = 0; i < 4; i++) {
-            int d1 = b[i] & 0xff;
-            int d2 = ~b[7 - i] & 0xff;            // not.b d2
-            int d3 = 0;
+            int forwards = b[i] & 0xff;
+            int backwards = ~b[7 - i] & 0xff;            // not.b backwards
+            int mixed = 0;
             for (int k = 0; k < 8; k++) {
-                d3 = ((d3 << 1) | (d1 & 1)) & 0xffff;   // lsr/addx, alternating
-                d1 >>= 1;
-                d3 = ((d3 << 1) | (d2 & 1)) & 0xffff;
-                d2 >>= 1;
+                mixed = ((mixed << 1) | (forwards & 1)) & 0xffff;   // lsr/addx, alternating
+                forwards >>= 1;
+                mixed = ((mixed << 1) | (backwards & 1)) & 0xffff;
+                backwards >>= 1;
             }
-            pass[i * 2] = (d3 >> 8) & 0xff;       // move.w d3,(a2)+ is big-endian
-            pass[i * 2 + 1] = d3 & 0xff;
+            pass[i * 2] = (mixed >> 8) & 0xff;       // move.w mixed,(a2)+ is big-endian
+            pass[i * 2 + 1] = mixed & 0xff;
         }
         StringBuilder out = new StringBuilder(LETTERS);
         for (int i = 0; i < BYTES; i++) {
@@ -146,22 +146,22 @@ public final class Password {
         }
         int[] pass = new int[BYTES];
         for (int i = 0; i < BYTES; i++) {
-            int d1 = (letters.charAt(i * 2) - 'A') & 0xf;
-            int d2 = (letters.charAt(i * 2 + 1) - 'A') & 0xf;
-            pass[i] = (d2 << 4) | d1;
+            int low = (letters.charAt(i * 2) - 'A') & 0xf;
+            int high = (letters.charAt(i * 2 + 1) - 'A') & 0xf;
+            pass[i] = (high << 4) | low;
         }
         int[] b = new int[BYTES];
         for (int i = 0; i < 4; i++) {
-            int d1 = (pass[i * 2] << 8) | pass[i * 2 + 1];
-            int d2 = 0, d3 = 0;
+            int mixed = (pass[i * 2] << 8) | pass[i * 2 + 1];
+            int forwards = 0, backwards = 0;
             for (int k = 0; k < 8; k++) {
-                d3 = ((d3 << 1) | (d1 & 1)) & 0xff;   // the complemented stream
-                d1 >>= 1;
-                d2 = ((d2 << 1) | (d1 & 1)) & 0xff;
-                d1 >>= 1;
+                backwards = ((backwards << 1) | (mixed & 1)) & 0xff;   // the complemented stream
+                mixed >>= 1;
+                forwards = ((forwards << 1) | (mixed & 1)) & 0xff;
+                mixed >>= 1;
             }
-            b[7 - i] = ~d3 & 0xff;                // not.b d3 / move.b d3,-(a2)
-            b[i] = d2;
+            b[7 - i] = ~backwards & 0xff;                // not.b backwards / move.b backwards,-(a2)
+            b[i] = forwards;
         }
 
         for (int i : new int[]{0, 2, 3, 4, 5, 6}) {

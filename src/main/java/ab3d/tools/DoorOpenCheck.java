@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Player;
 
 /**
@@ -34,7 +34,7 @@ public final class DoorOpenCheck {
                 continue;
             }
             Level lv = Level.load(game, name);
-            Frame68k frame = new Frame68k(lv, game);
+            Engine frame = new Engine(lv, game);
             int here = 0;
             int moved = 0;
 
@@ -81,7 +81,7 @@ public final class DoorOpenCheck {
         for (int side = -1; side <= 1; side += 2) {
             // a fresh level each try: a door that opened stays open
             Level fresh = Level.load(game, lv.name);
-            Frame68k frame = new Frame68k(fresh, game);
+            Engine frame = new Engine(fresh, game);
             Player p = new Player(fresh);
             // the line's normal, from its own direction
             int nx = -fl.dz, nz = fl.dx;
@@ -120,7 +120,7 @@ public final class DoorOpenCheck {
     /** Doors whose wall the walk never even reached: a limit of this check. */
     private static int neverTouched;
 
-    private static int indexOf(Frame68k frame, Doors.Door d) {
+    private static int indexOf(Engine frame, Doors.Door d) {
         var all = frame.doors.doors;
         for (int i = 0; i < all.size(); i++) {
             if (all.get(i).at == d.at) {

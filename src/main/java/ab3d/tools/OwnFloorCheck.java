@@ -8,7 +8,7 @@ import ab3d.data.Zone;
 import ab3d.engine.EngineState;
 import ab3d.engine.FloorDraw;
 import ab3d.engine.PolyLoop;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 /**
  * Checks the floor the viewer is actually standing on.
@@ -27,7 +27,7 @@ public final class OwnFloorCheck {
         SineTable sine = SineTable.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         FloorDraw fd = new FloorDraw(st);
         BinReader g = lv.graphics.data;
 
@@ -57,7 +57,7 @@ public final class OwnFloorCheck {
             for (int a = 0; a < 4096; a += 512) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateLevelPts(zone.points);
+                rot.rotateLevelPoints(zone.points);
 
                 final boolean[] found = { false, false };
                 final int[] deepest = { Integer.MIN_VALUE };

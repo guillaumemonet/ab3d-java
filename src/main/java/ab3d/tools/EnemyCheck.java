@@ -5,7 +5,7 @@ import ab3d.data.GameObject;
 import ab3d.data.GunData;
 import ab3d.data.Level;
 import ab3d.engine.Enemy;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Obj;
 import ab3d.game.Player;
 
@@ -36,7 +36,7 @@ public final class EnemyCheck {
     private static void run(GameData game, String name, Enemy.Kind k)
             throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         Player p = new Player(lv);
 
         java.util.List<Integer> mine = new java.util.ArrayList<>();

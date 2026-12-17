@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Lifts;
 
 /**
@@ -20,7 +20,7 @@ public final class CondCheck {
         GameData game = GameData.fromSystemProperty();
         for (String name : Levels.all()) {
             Level lv = Level.load(game, name);
-            Frame68k f = new Frame68k(lv, game);
+            Engine f = new Engine(lv, game);
             int doorsCond = 0, liftsCond = 0;
             StringBuilder which = new StringBuilder();
             for (Doors.Door d : f.doors.doors) {

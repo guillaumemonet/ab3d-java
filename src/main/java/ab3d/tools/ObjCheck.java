@@ -9,7 +9,7 @@ import ab3d.data.Zone;
 import ab3d.engine.BitMapObj;
 import ab3d.engine.EngineState;
 import ab3d.engine.ObjDraw;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -68,7 +68,7 @@ public final class ObjCheck {
         SpriteBank bank = new SpriteBank(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         BitMapObj bm = new BitMapObj(st, bank, game);
         ObjDraw od = new ObjDraw(st, bm);
 
@@ -115,7 +115,7 @@ public final class ObjCheck {
             for (int a = 0; a < 4096; a += 512) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateObjectPts();
+                rot.rotateObjectPoints();
 
                 // One sprite at a time, so a violation names its object.
                 for (GameObject o : lv.objects) {

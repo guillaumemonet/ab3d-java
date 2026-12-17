@@ -58,6 +58,14 @@ Depuis un checkout :
 gradle run -Dab3d.disk=../adf-extract
 ```
 
+### Résolution
+
+La vue est calculée à 576×480, six fois plus fin que les 96×80 de l'original.
+`-Dab3d.res=N` (de 1 à 12) change ce facteur ; `-Dab3d.res=1` rend l'image
+d'origine, au pixel près. Le jeu se déroule exactement pareil dans les deux cas.
+L'image suit la taille de la fenêtre ; agrandie en plein écran, N = 8 ou plus
+profite des pixels en plus.
+
 ### Application autonome
 
 ```
@@ -126,10 +134,20 @@ est transcrit vient de l'arbre d'inclusion de `jg.s`.
 ## Comment le code est écrit
 
 Chaque routine porte le nom de son original et cite les instructions qui
-décident quelque chose. `M68k` fournit les primitives — `divs` qui laisse sa
-destination inchangée en cas de débordement, `muls`, `swap`, l'extension de
-signe — parce que reproduire ces cas-là est souvent la différence entre une
-image juste et une image plausible.
+décident quelque chose, mais le code est du Java ordinaire : pas de registres,
+pas d'émulation du processeur. Il n'en reste que l'arithmétique dont l'image
+dépend, dans `Fixed` — surtout la division, qui rend le dividende tel quel en
+cas de débordement.
+
+`Engine` parcourt les pièces et décide quoi dessiner. À la résolution d'origine,
+ce sont `WallDraw`, `FloorDraw`, `BitMapObj` et `PolyObj` qui dessinent, avec les
+arrondis de l'original ; au-dessus, c'est `HdView`, qui calcule chaque pixel
+depuis la géométrie. `HdCheck` compare les deux sur tous les niveaux.
+
+`GoldenRun` joue les seize niveaux depuis une graine fixe et écrit des sommes de
+contrôle de l'image et du jeu : deux versions qui donnent le même fichier
+dessinent et jouent pareil. C'est le contrôle à passer avant et après toute
+réécriture.
 
 Les tables ne sont pas recopiées à la main : elles sont **parsées depuis
 l'assembleur**. Les animations d'armes, la table des collisions, les
@@ -250,7 +268,7 @@ signale les images qui jurent avec leurs voisines.
   et loin sur le côté fait déborder `divs` ; le 68000 laisse alors le dividende
   tel quel, la colonne devient un reste sans rapport, et le mur qui y touche est
   jeté entier. **L'original le fait aussi** ; le portage pousse désormais la
-  colonne du côté où est le point (`Renderer68k.CLAMP_OVERFLOW`).
+  colonne du côté où est le point (`PointRotation.CLAMP_OVERFLOW`).
 - **Les barils blancs.** `BARREL.pal` s'appelle `barrel.pal-0` dans l'arbre
   source, et une couleur absente s'écrivait `$fff`.
 - **Les ennemis qui ne meurent pas.** `Collision` n'était pas portée : rien ne

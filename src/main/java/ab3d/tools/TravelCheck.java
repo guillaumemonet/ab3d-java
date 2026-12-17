@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Lifts;
 
 /**
@@ -29,7 +29,7 @@ public final class TravelCheck {
                 floor[i] = lv.zone(i).floorHeight;
                 roof[i] = lv.zone(i).roofHeight;
             }
-            Frame68k f = new Frame68k(lv, game);
+            Engine f = new Engine(lv, game);
 
             for (Doors.Door d : f.doors.doors) {
                 if (d.zone < 0 || d.zone >= lv.zones.length) {

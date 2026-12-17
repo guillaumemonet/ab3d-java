@@ -4,7 +4,7 @@ import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.data.SineTable;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Player;
 
 import javax.imageio.ImageIO;
@@ -34,7 +34,7 @@ public final class FlickerHunt {
         out.mkdirs();
 
         Level lv = Level.load(game, name);
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
         SineTable sine = SineTable.load(game);
         Player p = new Player(lv);
         java.util.Random rnd = new java.util.Random(seed);

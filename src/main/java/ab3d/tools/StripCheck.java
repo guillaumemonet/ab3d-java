@@ -8,7 +8,7 @@ import ab3d.data.Zone;
 import ab3d.engine.CalcAndDraw;
 import ab3d.engine.EngineState;
 import ab3d.engine.PolyLoop;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 import ab3d.engine.WallDraw;
 import ab3d.engine.WallSubdivide;
 
@@ -28,7 +28,7 @@ public final class StripCheck {
         SineTable sine = SineTable.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         WallDraw wd = new WallDraw(st);
         WallSubdivide sub = new WallSubdivide();
         CalcAndDraw cad = new CalcAndDraw(st);
@@ -56,7 +56,7 @@ public final class StripCheck {
             for (int a = 0; a < 4096; a += 512) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateLevelPts(zone.points);
+                rot.rotateLevelPoints(zone.points);
 
                 int off = g.s32(lv.graphics.zoneGraphOffsetsOffset + zi * 8);
                 if (off <= 0 || !g.inRange(off, 4)) {

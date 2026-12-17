@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Switches;
 
 /**
@@ -19,7 +19,7 @@ public final class SwitchCheck {
         GameData game = GameData.fromSystemProperty();
         for (String name : Levels.all()) {
             Level lv = Level.load(game, name);
-            Frame68k f = new Frame68k(lv, game);
+            Engine f = new Engine(lv, game);
 
             int real = 0, auto = 0, armed = 0;
             for (Switches.Switch sw : f.switches.switches) {

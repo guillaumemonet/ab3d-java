@@ -5,7 +5,7 @@ import ab3d.data.Level;
 import ab3d.data.SineTable;
 import ab3d.data.Zone;
 import ab3d.engine.EngineState;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 /**
  * Runs the transcribed RotateLevelPts and reports what it produced, next to the
@@ -21,7 +21,7 @@ public final class RotateCheck {
         SineTable sine = SineTable.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k r = new Renderer68k(st);
+        PointRotation r = new PointRotation(st);
 
         int zoneIndex = args.length > 1 ? Integer.parseInt(args[1]) : lv.startZone;
         Zone zone = lv.zone(zoneIndex);
@@ -40,7 +40,7 @@ public final class RotateCheck {
         st.cosval = sine.cos(angle);
         st.xwobble = 0;
 
-        r.rotateLevelPts(zone.points);
+        r.rotateLevelPoints(zone.points);
 
         System.out.printf("zone %d at (%d,%d) angle %d, %d points%n",
                 zoneIndex, st.xoff, st.zoff, angle, zone.points.length);

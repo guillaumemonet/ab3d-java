@@ -1,7 +1,6 @@
 package ab3d.engine;
 
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
  * {@code FindCloseRoom}, from source/ObjectMove: which room a big sprite is
@@ -66,13 +65,13 @@ public final class CloseRoom {
         int y = lv.data.s16(base + Obj.HEIGHT) << 7;
 
         // jsr HeadTowards with speed d0: a step that long towards the viewer
-        int dx = M68k.w(viewX - x), dz = M68k.w(viewZ - z);
+        int dx = (short) (viewX - x), dz = (short) (viewZ - z);
         int len = (int) Math.sqrt((long) dx * dx + (long) dz * dz);
         if (len == 0) {
             return zone;
         }
-        int sx = M68k.muls(dx, Math.min(dist, len)) / len;
-        int sz = M68k.muls(dz, Math.min(dist, len)) / len;
+        int sx = Fixed.mul(dx, Math.min(dist, len)) / len;
+        int sz = Fixed.mul(dz, Math.min(dist, len)) / len;
         // sub.w newz from oldz into xd, newx less oldx into zd: a quarter turn
         int xd = -sz, zd = sx;
 
@@ -80,7 +79,7 @@ public final class CloseRoom {
         passed.add(zone);
         for (int side = 1; side >= -1; side -= 2) {
             probe.enterStorey(lv.data.u8(base + Obj.IN_TOP) != 0);
-            probe.move(zone, x, z, M68k.w(x + side * xd), M68k.w(z + side * zd),
+            probe.move(zone, x, z, (short) (x + side * xd), (short) (z + side * zd),
                        y, y, extLen, 0, ANY_STEP, ANY_STEP, 0);
             passed.addAll(probe.roomPath);
         }

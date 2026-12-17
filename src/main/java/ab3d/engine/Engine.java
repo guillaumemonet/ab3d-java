@@ -9,7 +9,6 @@ import ab3d.data.SpriteBank;
 import ab3d.data.WadTexture;
 import ab3d.data.WallTextures;
 import ab3d.data.Zone;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
 
@@ -29,13 +28,13 @@ import java.io.IOException;
  * different windows. Missing that would draw such a room once, through whichever
  * opening happened to come first.
  */
-public final class Frame68k {
+public final class Engine {
 
     private final EngineState s;
     private final Level lv;
     private final BinReader g;
 
-    private final Renderer68k rotate;
+    private final PointRotation rotate;
     private final OrderZones order;
     private final WallDraw wallDraw;
     private final WallSubdivide subdivide = new WallSubdivide();
@@ -106,6 +105,10 @@ public final class Frame68k {
     private final FloorTexture floorTexture;
     private final ab3d.data.WaterTexture waterTexture;
     private final SineTable sine;
+    private final SpriteBank sprites;
+    private final GameData game;
+    /** Draws the view finer than the original, or null to draw it as it was. */
+    private HdView hd;
 
     /** Counters for one frame. */
     public int zonesDrawn, zonesClippedOut, wallsDrawn, surfacesDrawn, spritesDrawn;
@@ -131,18 +134,19 @@ public final class Frame68k {
         rejects.merge(why, 1, Integer::sum);
     }
 
-    public Frame68k(Level level, GameData game) throws IOException {
+    public Engine(Level level, GameData game) throws IOException {
         this.lv = level;
         this.g = level.graphics.data;
         this.s = new EngineState(level);
-        this.rotate = new Renderer68k(s);
+        this.rotate = new PointRotation(s);
         this.order = new OrderZones(level);
         this.wallDraw = new WallDraw(s);
         this.calc = new CalcAndDraw(s);
         this.divide = new ScreenDivide(s, game);
         this.strip = new StripDraw(s, game);
         this.floor = new FloorDraw(s);
-        SpriteBank sprites = new SpriteBank(game);
+        this.game = game;
+        this.sprites = new SpriteBank(game);
         this.bitmap = new BitMapObj(s, sprites, game);
         this.objects = new ObjDraw(s, bitmap);
         this.gunAnims = ab3d.data.GunAnims.load(game);
@@ -341,7 +345,7 @@ public final class Frame68k {
         lv.data.setS16(base + Obj.ZONE, zone);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
         lv.data.setU8(base + Obj.IN_TOP, inTop ? 0xff : 0);
-        lv.data.setS16(base + Obj.HEIGHT, M68k.w(py >> 7));
+        lv.data.setS16(base + Obj.HEIGHT, (short) (py >> 7));
         lv.data.setU8(base + Obj.NUM_LIVES,
                       Math.max(1, objectHandler.energy) & 0xff);
     }
@@ -375,6 +379,24 @@ public final class Frame68k {
     }
 
     /**
+     * How fine to draw: the ninety-six by eighty of the original, times this.
+     *
+     * At one the picture is the original's, pixel for pixel, in
+     * {@link EngineState#screen}. Above one it is drawn by {@link HdView}, into
+     * {@link #hd()}, and the other is left alone. The game plays the same.
+     */
+    public void setResolution(int scale) throws IOException {
+        hd = scale <= 1 ? null : new HdView(scale, s, game, wallTextures, floorTexture,
+                                            waterTexture, sprites, gunAnims);
+        objects.hd = hd;
+    }
+
+    /** The finer view, or null when drawing the original's. */
+    public HdView hd() {
+        return hd;
+    }
+
+    /**
      * Draws one frame from the given viewpoint.
      *
      * @param zoneIndex the zone the eye is in
@@ -382,6 +404,17 @@ public final class Frame68k {
      * @param eyeY      {@code yoff}, in Y units
      */
     public void render(int zoneIndex, int x, int z, int eyeY, int angle) {
+        render(zoneIndex, (double) x, z, eyeY, angle);
+    }
+
+    /**
+     * The same from a viewpoint between whole units. Only the finer view can
+     * show the difference; everything else goes by the nearest whole one.
+     */
+    public void render(int zoneIndex, double fineX, double fineZ, double fineY,
+                       double fineAngle) {
+        int x = (int) Math.round(fineX), z = (int) Math.round(fineZ);
+        int eyeY = (int) Math.round(fineY), angle = (int) Math.round(fineAngle);
         zonesDrawn = 0;
         zonesClippedOut = 0;
         wallsDrawn = 0;
@@ -419,9 +452,8 @@ public final class Frame68k {
         // anchors the floor to three quarters of the position and makes it slide
         // sideways as the viewer walks.
         int sway = s.xwobble;
-        s.xwobXoff = M68k.w(M68k.asrW(M68k.swap(M68k.muls(M68k.w(s.sinval), sway)), 7));
-        s.xwobZoff = M68k.w(-M68k.w(
-                M68k.asrW(M68k.swap(M68k.muls(M68k.w(s.cosval), sway)), 7)));
+        s.xwobXoff = Fixed.mul(s.sinval, sway) >> 23;
+        s.xwobZoff = -(Fixed.mul(s.cosval, sway) >> 23);
 
         // doneallz: rebuild CurrentPointBrights for this frame and this storey
         if (s.currentPointBright == null) {
@@ -436,7 +468,13 @@ public final class Frame68k {
         // tst.w (a0)+ / beq nobackgraphics / jsr putinbackdrop: the zone the
         // viewer stands in decides, and it goes down before any room
         backdropPixels = 0;
-        if (here.drawBackdrop != 0) {
+        if (hd != null) {
+            hd.begin(fineX, fineZ, fineY,
+                     lookBehind ? fineAngle + SineTable.FULL / 2 : fineAngle);
+            if (here.drawBackdrop != 0) {
+                hd.backdrop();
+            }
+        } else if (here.drawBackdrop != 0) {
             backdrop.draw(lookBehind ? (angle + 2048) * 2 : angle * 2);
             backdropPixels = backdrop.pixelsWritten;
         }
@@ -463,8 +501,8 @@ public final class Frame68k {
         clipWindows.clear();
         floorTiles.clear();
         floorShades.clear();
-        rotate.rotateLevelPts(here.points);
-        rotate.rotateObjectPts();
+        rotate.rotateLevelPoints(here.points);
+        rotate.rotateObjectPoints();
         order.run(here.graphics, s.xoff, s.zoff);
 
         // subroomloop: move.w -(a0),d7, from endoflist backwards
@@ -511,7 +549,11 @@ public final class Frame68k {
 
         // jumpoutofrooms: the weapon goes on last, over everything
         if (!noGun) {
-            gun.draw(gunSelected, gunFrame);
+            if (hd != null) {
+                hd.gun(gunSelected, gunFrame);
+            } else {
+                gun.draw(gunSelected, gunFrame);
+            }
             // NOGUNLOOK: the frame counts down after the draw, not before, so a
             // shot shows its first frame in the frame it was fired
             shot.ageGunFrame(1);
@@ -537,6 +579,9 @@ public final class Frame68k {
     private boolean applyClips(Zone from, int entry) {
         s.leftClip = 0;                             // move.w #0,leftclip
         s.rightClip = EngineState.VIEW_COLUMNS;     // move.w #96,rightclip
+        if (hd != null) {
+            hd.openClip();
+        }
 
         int at = from.clipAt[entry];
         if (at >= 0) {
@@ -556,6 +601,9 @@ public final class Frame68k {
             }
         }
 
+        if (hd != null) {
+            return hd.clipIsOpen();
+        }
         // cmp.w #95,d0 / bge / tst rightclip / blt / cmp.w d1,d0 / bge
         return s.leftClip < EngineState.VIEW_COLUMNS - 1
                 && s.rightClip >= 0
@@ -570,34 +618,45 @@ public final class Frame68k {
      * would drop every clip after it and leave the window too wide.
      */
     private void setLeftClip(int point) {
-        if (point < 0 || point >= s.rotatedZ.length) {
-            return;                                 // .leftnotoktoclip
+        if (point >= lv.numPoints
+                || !(hd != null ? hd.inFront(point) : s.depth(point) > 0)) {
+            return;
         }
-        if (s.depth(point) <= 0) {
-            return;                                 // behind the eye: rts
+        int other = connect(point, 2);
+        boolean linked = other >= 0 && other < lv.numPoints;
+        if (hd != null) {
+            if (!(linked && hd.columnOf(other) > hd.columnOf(point))) {
+                hd.clipLeftAt(point);
+            }
+            return;
         }
-        int d1 = s.onScreen[point];
-        int other = connect(point, 2);              // move.w 2(a3,d2.w*4),d2
-        if (other >= 0 && other < s.onScreen.length && s.onScreen[other] > d1) {
-            return;                                 // .leftnotoktoclip
+        int column = s.onScreen[point];
+        if (linked && s.onScreen[other] > column) {
+            return;
         }
-        if (d1 > s.leftClip) {
-            s.leftClip = d1;
-        }
+        s.leftClip = Math.max(s.leftClip, column);
     }
 
     /** {@code NEWsetrclip}. */
     private void setRightClip(int point) {
-        if (point < 0 || point >= s.rotatedZ.length || s.depth(point) <= 0) {
+        if (point >= lv.numPoints
+                || !(hd != null ? hd.inFront(point) : s.depth(point) > 0)) {
             return;
         }
-        int d1 = s.onScreen[point];
-        int other = connect(point, 0);              // move.w (a3,d2.w*4),d2
-        if (other >= 0 && other < s.onScreen.length && s.onScreen[other] < d1) {
+        int other = connect(point, 0);
+        boolean linked = other >= 0 && other < lv.numPoints;
+        if (hd != null) {
+            if (!(linked && hd.columnOf(other) < hd.columnOf(point))) {
+                hd.clipRightAt(point);
+            }
             return;
         }
-        if (d1 < s.rightClip) {
-            s.rightClip = d1 + 1;                   // addq #1,d1
+        int column = s.onScreen[point];
+        if (linked && s.onScreen[other] < column) {
+            return;
+        }
+        if (column < s.rightClip) {
+            s.rightClip = column + 1;
         }
     }
 
@@ -663,6 +722,11 @@ public final class Frame68k {
     /** {@code itsawalldraw} and everything downstream of it. */
     private void drawWall(BinReader gg, int at) {
         wallsSeen++;
+        if (hd != null) {
+            hd.wall(gg, at);
+            wallsDrawn++;
+            return;
+        }
         for (int pt : new int[]{gg.s16(at), gg.s16(at + 2)}) {
             pointsChecked++;
             if (pt < 0 || pt >= rotatedThisFrame.length || !rotatedThisFrame[pt]) {
@@ -716,6 +780,12 @@ public final class Frame68k {
     /** {@code itsafloordraw}, both passes. */
     private void drawSurface(BinReader gg, int at, int type) {
         surfacesSeen++;
+        if (hd != null) {
+            hd.surface(gg, at, type == PolyLoop.T_ROOF, type == PolyLoop.T_WATER,
+                       gouraudFloor, wtan, waterOff);
+            surfacesDrawn++;
+            return;
+        }
         // itsafloor: move.b GOURSEL,gourfloor. GOURSEL is set at Start in the
         // RTG build, so a plain floor or ceiling draws Gouraud unless the detail
         // option has been turned down.
@@ -759,7 +829,7 @@ public final class Frame68k {
         int after = at + 4 + 2 * (gg.s16(at + 2) + 1);
         int scaleVal = gg.s16(after + 2);
         int whichTile = gg.s16(after + 4);
-        int lightType = M68k.w(gg.s16(after + 6) + s.zoneBright);
+        int lightType = (short) (gg.s16(after + 6) + s.zoneBright);
 
         // groundfloor: the eye position becomes a 16.16 value before it is
         // scaled -- move.w xoff,d6 / swap d6 / clr.w d6 / ... / move.l d6,sxoff,
@@ -767,8 +837,8 @@ public final class Frame68k {
         // by eight instead, which leaves the floor's world anchor short by a
         // factor of sixty-five thousand and makes the texture swim as the
         // viewer moves or turns.
-        s.sxoff = scaled(M68k.w(s.xoff + s.xwobZoff) << 16, scaleVal);
-        s.szoff = scaled(M68k.w(s.zoff + s.xwobXoff) << 16, scaleVal);
+        s.sxoff = FloorDraw.scaled((short) (s.xoff + s.xwobZoff) << 16, scaleVal);
+        s.szoff = FloorDraw.scaled((short) (s.zoff + s.xwobXoff) << 16, scaleVal);
 
         if (type == PolyLoop.T_WATER) {
             floor.writeIndices(floorTexture, su, scaleVal, whichTile,
@@ -795,14 +865,6 @@ public final class Frame68k {
         floorTiles.merge(whichTile, 1, Integer::sum);
         floorShades.merge(lightType, 1, Integer::sum);
         surfacesDrawn++;
-    }
-
-    /** {@code scaleval}: a signed shift, down for positive and up for negative. */
-    private static int scaled(int v, int scaleVal) {
-        if (scaleVal == 0) {
-            return v;
-        }
-        return scaleVal > 0 ? M68k.aslL(v, scaleVal) : M68k.asrL(v, -scaleVal);
     }
 
     /** {@code itsanobject}: the room part selects the sprites' clip heights. */

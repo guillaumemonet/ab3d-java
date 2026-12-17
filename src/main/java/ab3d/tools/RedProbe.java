@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.game.Player;
 
 /**
@@ -20,7 +20,7 @@ public final class RedProbe {
     public static void main(String[] args) throws Exception {
         GameData game = GameData.fromSystemProperty();
         Level lv = Level.load(game, args.length > 0 ? args[0] : "level_a");
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         Player p = new Player(lv);
         int steps = args.length > 1 ? Integer.parseInt(args[1]) : 40;
         for (int i = 0; i < steps; i++) {

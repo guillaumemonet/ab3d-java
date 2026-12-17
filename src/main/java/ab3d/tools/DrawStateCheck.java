@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.Level;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Obj;
 
 /**
@@ -38,7 +38,7 @@ public final class DrawStateCheck {
 
     private static int run(GameData game, String name) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
 
         // stand on the first enemy so things wake, move and die
         int watch = -1, wx = 0, wz = 0, wy = 0;

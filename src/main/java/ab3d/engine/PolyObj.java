@@ -4,7 +4,6 @@ import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.SineTable;
 import ab3d.data.VectorModel;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
 
@@ -160,22 +159,19 @@ public final class PolyObj {
         if (point < 0 || point >= s.objRotZ.length) {
             return reject("nopoint");
         }
-        // move.w 2(a1,d0.w*8),d1 -- the depth of the point it stands on
+        // the depth of the point it stands on
         int midZ = s.objRotZ[point];
         if (midZ <= 0) {
             return reject("behind");
         }
 
-        // move.w (a0),d2 / move.w d1,d3 / asr.w #7,d3 / add.w d3,d2
-        objBright = M68k.w(o.brightness + (midZ >> 7));
+        objBright = (short) (o.brightness + (midZ >> 7));
 
         objClipT = s.topClip;
         objClipB = s.botClip;
 
-        // move.l 4(a1,d0.w*8),d0 -- the long at offset four: X already scaled
-        // by 128 and wobbled, the same scale the rotated points come out in.
-        // (The word at offset zero is the unscaled X; with it every model was
-        // drawn a hundred and twenty-eight times too near the middle of the
+        // The X already scaled by 128 and wobbled, the same scale the rotated
+        // points come out in. (With the unscaled X every model was drawn a hundred and twenty-eight times too near the middle of the
         // view, off its wall and hanging in the air.)
         if (!rotate(model, o, facing, midZ, s.objScaledX[point])) {
             return reject("allbehind");
@@ -190,53 +186,48 @@ public final class PolyObj {
      * {@code rotobj} and {@code convtoscr}: turn every point, then project it.
      *
      * The turn is about the upright axis alone. Height needs no rotation at all,
-     * only the shift into the same fixed point as everything else --
-     * {@code ext.l d3 / asl.l #7,d3} on a value the routine has already doubled.
+     * only the shift into the same fixed point as everything else, on a value
+     * the routine has already doubled.
      */
     private boolean rotate(VectorModel model, GameObject o, int facing,
                            int midZ, int midX) {
-        // move.w ObjAng,d2 / sub.w #2048,d2 / sub.w angpos,d2 / and.w #8191,d2
-        int ang = M68k.w(M68k.w(facing - 2048) - s.angpos) & 8191;
+        int ang = (facing - 2048 - s.angpos) & 8191;
         int sn = sine.sinByte(ang);
         int cs = sine.cosByte(ang);
 
         VectorModel.Point[] pts = model.frame(o.frame);
         int n = model.pointCount();
 
-        // move.w 2(a0),d2 / ext.l d2 / asl.l #7,d2 / sub.l yoff,d2
         int height = (o.height << 7) - s.yoff;
 
         for (int i = 0; i < n; i++) {
             int px = pts[i].x(), py = pts[i].y(), pz = pts[i].z();
-            int dx = M68k.w(px + px);
-            int dy = M68k.w(py + py);
-            int dz = M68k.w(pz + pz);
+            int dx = (short) (px + px);
+            int dy = (short) (py + py);
+            int dz = (short) (pz + pz);
 
-            // muls d7,d4 / muls d6,d2 / sub.l d4,d2 / asr.l #8,d2
-            rotX[i] = (M68k.muls(dx, sn) - M68k.muls(dz, cs)) >> 8;
-            // ext.l d3 / asl.l #7,d3
+            rotX[i] = (Fixed.mul(dx, sn) - Fixed.mul(dz, cs)) >> 8;
             rotY[i] = dy << 7;
             // the depth uses the point as written, not the doubled copy
-            int z = M68k.muls(px, cs) + M68k.muls(pz, sn);
+            int z = Fixed.mul(px, cs) + Fixed.mul(pz, sn);
             rotZ[i] = (z << 2) >> 16;
 
-            // add.w #20,d4 / asr.w #2,d4
-            bright[i] = M68k.w(rotZ[i] + 20) >> 2;
+            bright[i] = (short) (rotZ[i] + 20) >> 2;
         }
 
         // convtoscr
         for (int i = 0; i < n; i++) {
             int x = rotX[i] + midX;
             int y = rotY[i] + height;
-            int z = M68k.w(rotZ[i] + midZ);
+            int z = (short) (rotZ[i] + midZ);
             if (z <= 0) {
-                return false;                     // ble polybehind
+                return false;
             }
             rotX[i] = x;
             rotY[i] = y;
             rotZ[i] = z;
-            scrX[i] = M68k.w(M68k.divsInto(x, z) + MID_COLUMN);
-            scrY[i] = M68k.w(M68k.divsInto(y, z) + MID_ROW);
+            scrX[i] = (short) (Fixed.divide(x, z) + MID_COLUMN);
+            scrY[i] = (short) (Fixed.divide(y, z) + MID_ROW);
             bright[i] = Math.max(0, Math.min(13, bright[i]));
         }
         return true;
@@ -300,10 +291,8 @@ public final class PolyObj {
         int x1 = scrX[p[1]], y1 = scrY[p[1]];
         int x2 = scrX[p[2]], y2 = scrY[p[2]];
 
-        // sub.w d1,d0 / sub.w d1,d2 / sub.w d4,d3 / sub.w d4,d5
-        // muls d3,d2 / muls d5,d0 / sub.l d0,d2 / ble polybehind
-        long cross = (long) M68k.w(y0 - y1) * M68k.w(x2 - x1)
-                   - (long) M68k.w(y2 - y1) * M68k.w(x0 - x1);
+        long cross = (long) (short) (y0 - y1) * (short) (x2 - x1)
+                   - (long) (short) (y2 - y1) * (short) (x0 - x1);
         if (cross <= 0) {
             facesCulled++;
             return;                               // facing away
@@ -324,23 +313,17 @@ public final class PolyObj {
             return;
         }
 
-        // move.l polybright,d1 / asl.l #3,d1 / divs (a1)+,d1
-        int shade = shadeOf(cross, f.divisor());
+        int shade = shadeOf(cross, f.divisor(), objBright);
         fill(f, lo, hi, shade);
         facesDrawn++;
     }
 
-    /** {@code neg.w d1 / add.w #14,d1 / add.w objbright,d1}, then the ramp. */
-    private int shadeOf(long cross, int divisor) {
-        int d1 = divisor == 0 ? 0 : (int) ((cross << 3) / divisor);
-        d1 = M68k.w(M68k.w(M68k.w(-d1) + 14) + objBright);
-        if (d1 < 0) {
-            d1 = 0;
-        }
-        if (d1 >= SCALE_COLS.length) {
-            d1 = SCALE_COLS.length - 1;
-        }
-        return (SCALE_COLS[d1] << 3) / 2;         // asl.w #3, then words not bytes
+    /** The more square-on a face is the darker it starts, then the ramp. */
+    static int shadeOf(long cross, int divisor, int light) {
+        int squareOn = divisor == 0 ? 0 : (int) ((cross << 3) / divisor);
+        int bright = (short) (14 - squareOn + light);
+        bright = Math.max(0, Math.min(SCALE_COLS.length - 1, bright));
+        return SCALE_COLS[bright] * 4;
     }
 
     /**
@@ -364,11 +347,11 @@ public final class PolyObj {
             int au = (t[e] >> 8) & 0xff, av = t[e] & 0xff;
             int bu = (t[e + 1] >> 8) & 0xff, bv = t[e + 1] & 0xff;
 
-            boolean top = bx > ax;                // cmp.w d2,d4 / bgt thislineontop
+            boolean top = bx > ax;
             if (bx == ax) {
-                continue;                         // beq thislineflat
+                continue;
             }
-            if (!top) {                           // exg: walk it left to right
+            if (!top) {                           // walk it left to right
                 int tx = ax; ax = bx; bx = tx;
                 int ty = ay; ay = by; by = ty;
                 int tu = au; au = bu; bu = tu;
@@ -406,7 +389,7 @@ public final class PolyObj {
             return;
         }
 
-        anyEdge = true;                           // st drawit
+        anyEdge = true;
         if (from < left) {
             left = from;
         }
@@ -433,9 +416,7 @@ public final class PolyObj {
      * {@code dopoly} and {@code drawpol}: down each column, a texel a row.
      *
      * The texture is sixty-four by sixty-four and its two coordinates share one
-     * longword, a byte apart, so a single {@code addx.l} steps both and the mask
-     * {@code $3f3f} wraps both. This keeps that shape rather than two counters,
-     * because the wrap it gives is the wrap the original has.
+     * index, a byte apart, so one mask wraps both.
      */
     private void fill(VectorModel.Polygon f, int lo, int hi, int shade) {
         int texture = f.textureAt();

@@ -4,7 +4,6 @@ import ab3d.data.BulletAnims;
 import ab3d.data.ColBox;
 import ab3d.data.GunData;
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
  * {@code ItsABullet} and the two ways one gets made, from source/anims,
@@ -107,14 +106,14 @@ public final class Bullets {
 
         // the aim is clamped before the gun's own push is added, so a grenade
         // always leaves at a lob however flat the shot was taken
-        int d0 = Math.max(-MAX_RISE, Math.min(MAX_RISE, rise));
-        d0 = M68k.w(d0 + guns.word(gun, GunData.SHOT_RISE));
+        int aim = Math.max(-MAX_RISE, Math.min(MAX_RISE, rise));
+        int yvel = (short) (aim + guns.word(gun, GunData.SHOT_RISE));
 
         lv.data.setU8(base + Obj.SHOT_SIZE, gun);
         lv.data.setU8(base + Obj.SHOT_POWER, guns.byteAt(gun, GunData.DAMAGE));
 
         int shift = guns.word(gun, GunData.SPEED) & 15;
-        put(base, x, z, y, zone, inTop, dirX << shift, dirZ << shift, d0, mask);
+        put(base, x, z, y, zone, inTop, dirX << shift, dirZ << shift, yvel, mask);
         spawned++;
         return true;
     }
@@ -141,13 +140,13 @@ public final class Bullets {
         lv.data.setU8(base + Obj.SHOT_SIZE, shotType);
         lv.data.setU8(base + Obj.SHOT_POWER, power);
 
-        int dx = M68k.w(toX - x);
-        int dz = M68k.w(toZ - z);
+        int dx = (short) (toX - x);
+        int dz = (short) (toZ - z);
         int dist = Math.max(1, (int) Math.sqrt((long) dx * dx + (long) dz * dz));
 
         // jsr HeadTowards with Range nought: one frame's worth along the line
-        int vx = M68k.muls(dx, speed) / dist;
-        int vz = M68k.muls(dz, speed) / dist;
+        int vx = Fixed.mul(dx, speed) / dist;
+        int vz = Fixed.mul(dz, speed) / dist;
 
         if (offMult != 0) {
             // move.w SHOTOFFMULT,d2 / muls d2,d0 / muls d2,d1 / asr.l #8 /
@@ -156,13 +155,13 @@ public final class Bullets {
             // left for a positive multiplier -- and the aim taken again from
             // there. It is how the worm fires from its mouth and the big red
             // thing from its gun arm rather than from their middles.
-            x = M68k.w(x + (M68k.muls(vz, offMult) >> 8));
-            z = M68k.w(z - (M68k.muls(vx, offMult) >> 8));
-            dx = M68k.w(toX - x);
-            dz = M68k.w(toZ - z);
+            x = (short) (x + (Fixed.mul(vz, offMult) >> 8));
+            z = (short) (z - (Fixed.mul(vx, offMult) >> 8));
+            dx = (short) (toX - x);
+            dz = (short) (toZ - z);
             int again = Math.max(1, (int) Math.sqrt((long) dx * dx + (long) dz * dz));
-            vx = M68k.muls(dx, speed) / again;
-            vz = M68k.muls(dz, speed) / again;
+            vx = Fixed.mul(dx, speed) / again;
+            vz = Fixed.mul(dz, speed) / again;
         }
 
         // the vertical speed that meets the target over that distance
@@ -199,7 +198,7 @@ public final class Bullets {
             refused++;
             return false;                            // dbra runs out: rts
         }
-        int y = M68k.w(height - FLAME_RISE) << 7;    // ext.l / asl.l #7
+        int y = (short) (height - FLAME_RISE) << 7;    // ext.l / asl.l #7
         // ext.l d1 / asl.l #4,d1 / swap d1 / move.w d1,shotxvel(a5): the word
         // written is the high half of the sixteen-sixteen velocity
         int vx = (int) (((long) (short) dirX << 4) >> 16);
@@ -229,7 +228,7 @@ public final class Bullets {
         lv.data.setS32(base + Obj.SHOT_ZVEL, velZ);
         lv.data.setS16(base + Obj.SHOT_YVEL, rise);
         lv.data.setS32(base + Obj.ACC_YPOS, y);
-        lv.data.setS16(base + Obj.HEIGHT, M68k.w(y >> 7));
+        lv.data.setS16(base + Obj.HEIGHT, (short) (y >> 7));
         lv.data.setS16(base + Obj.SHOT_LIFE, 0);
         lv.data.setU8(base + Obj.SHOT_STATUS, 0);
         lv.data.setU8(base + Obj.SHOT_ANIM, 0);
@@ -303,7 +302,7 @@ public final class Bullets {
         lv.data.setS16(base + Obj.SLOT, step.slot());
         lv.data.setS16(base + Obj.FRAME, step.frame());
         lv.data.setS16(base + Obj.HEIGHT,
-                       M68k.w(lv.data.s16(base + Obj.HEIGHT) + step.rise()));
+                       (short) (lv.data.s16(base + Obj.HEIGHT) + step.rise()));
         lv.data.setS32(base + Obj.ACC_YPOS,
                        lv.data.s32(base + Obj.ACC_YPOS) + (step.rise() << 7));
     }
@@ -388,22 +387,19 @@ public final class Bullets {
             if (pt < 0 || pt >= lv.objectPointX.length) {
                 continue;
             }
-            int dx = M68k.w(lv.objectPointX[pt] - x);
-            int dz = M68k.w(lv.objectPointZ[pt] - z);
+            int dx = (short) (lv.objectPointX[pt] - x);
+            int dz = (short) (lv.objectPointZ[pt] - z);
             int dist = (int) Math.sqrt((long) dx * dx + (long) dz * dz);
 
-            int d3 = (dist >> 3) - 4;                // asr.w #3 / sub.w #4
-            if (d3 < 0) {
-                d3 = 0;
+            // full force close by, then a thirty-second less every eight units
+            int lost = Math.max(0, (dist >> 3) - 4);
+            if (lost > 31) {
+                continue;
             }
-            if (d3 > 31) {
-                continue;                            // cmp.w #31,d3 / bgt
-            }
-            d3 = 32 - d3;                            // neg.w d3 / add.w 32,d3
-            int d5 = Math.min(force, (force * d3) >> 5);
+            int damage = Math.min(force, (force * (32 - lost)) >> 5);
             int now = lv.data.u8(at + Obj.DAMAGE_TAKEN);
-            lv.data.setU8(at + Obj.DAMAGE_TAKEN, Math.min(255, now + d5));
-            blastDamage += d5;
+            lv.data.setU8(at + Obj.DAMAGE_TAKEN, Math.min(255, now + damage));
+            blastDamage += damage;
             blastHits++;
         }
     }
@@ -512,7 +508,7 @@ public final class Bullets {
                     retire(base);
                     return;                          // st timeout
                 }
-                lv.data.setS16(base + Obj.SHOT_LIFE, M68k.w(spent + frames));
+                lv.data.setS16(base + Obj.SHOT_LIFE, (short) (spent + frames));
             }
         }
 
@@ -534,7 +530,7 @@ public final class Bullets {
                 return;                              // .nobounce
             }
             lv.data.setS16(base + Obj.SHOT_YVEL,
-                           M68k.w(-lv.data.s16(base + Obj.SHOT_YVEL)));
+                           (short) (-lv.data.s16(base + Obj.SHOT_YVEL)));
             lv.data.setS32(base + Obj.ACC_YPOS,
                            roofSide ? roof + SURFACE : floor - SURFACE);
             acc = lv.data.s32(base + Obj.ACC_YPOS);
@@ -556,9 +552,9 @@ public final class Bullets {
 
         // the velocities are sixteen-sixteen, so the whole part of a frame's
         // travel is the high word of the product
-        int newX = M68k.w(oldX + (int) (((long) lv.data.s32(base + Obj.SHOT_XVEL)
+        int newX = (short) (oldX + (int) (((long) lv.data.s32(base + Obj.SHOT_XVEL)
                                          * frames) >> 16));
-        int newZ = M68k.w(oldZ + (int) (((long) lv.data.s32(base + Obj.SHOT_ZVEL)
+        int newZ = (short) (oldZ + (int) (((long) lv.data.s32(base + Obj.SHOT_ZVEL)
                                          * frames) >> 16));
 
         int yvel = lv.data.s16(base + Obj.SHOT_YVEL);
@@ -567,11 +563,11 @@ public final class Bullets {
         if (grav != 0) {
             dy += grav * frames;
             lv.data.setS16(base + Obj.SHOT_YVEL,
-                           M68k.w(Math.min(MAX_FALL, yvel + grav * frames)));
+                           (short) Math.min(MAX_FALL, yvel + grav * frames));
         }
         acc += dy;
         lv.data.setS32(base + Obj.ACC_YPOS, acc);
-        lv.data.setS16(base + Obj.HEIGHT, M68k.w(acc >> 7));
+        lv.data.setS16(base + Obj.HEIGHT, (short) (acc >> 7));
 
         mover.move(zone, oldX, oldZ, newX, newZ, acc - 5 * 128, acc - 5 * 128,
                    0, THING_HEIGHT, STEP_UP, STEP_DOWN, WALL_FLAGS,
@@ -608,8 +604,8 @@ public final class Bullets {
         if (mask == 0) {
             return false;   // tst.l EnemyFlags / beq: a gib hits nothing at all
         }
-        int xdiff = M68k.w(newX - oldX);
-        int zdiff = M68k.w(newZ - oldZ);
+        int xdiff = (short) (newX - oldX);
+        int zdiff = (short) (newZ - oldZ);
         int range = Math.max(1,
                 (int) Math.sqrt((long) xdiff * xdiff + (long) zdiff * zdiff));
         long sqr = (long) (range + SWEEP_SLACK) * (range + SWEEP_SLACK);
@@ -631,7 +627,7 @@ public final class Bullets {
             if (lv.data.u8(at + Obj.NUM_LIVES) == 0) {
                 continue;
             }
-            int dh = Math.abs(M68k.w(myHeight - lv.data.s16(at + Obj.HEIGHT)));
+            int dh = Math.abs((short) (myHeight - lv.data.s16(at + Obj.HEIGHT)));
             if (dh > boxes.height(type)) {
                 continue;                            // cmp.w 2(a6),d2 / bgt
             }
@@ -641,13 +637,13 @@ public final class Bullets {
             }
             int tx = lv.objectPointX[pt], tz = lv.objectPointZ[pt];
 
-            long across = (long) M68k.muls(M68k.w(tx - oldX), zdiff)
-                        - M68k.muls(M68k.w(tz - oldZ), xdiff);
+            long across = (long) Fixed.mul(tx - oldX, zdiff)
+                        - Fixed.mul(tz - oldZ, xdiff);
             if (Math.abs(across) / range > boxes.width(type)) {
                 continue;
             }
-            long fromStart = sq(M68k.w(tx - oldX)) + sq(M68k.w(tz - oldZ));
-            long fromEnd = sq(M68k.w(tx - newX)) + sq(M68k.w(tz - newZ));
+            long fromStart = sq((short) (tx - oldX)) + sq((short) (tz - oldZ));
+            long fromEnd = sq((short) (tx - newX)) + sq((short) (tz - newZ));
             if (fromStart > sqr || fromEnd > sqr) {
                 continue;
             }

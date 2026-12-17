@@ -3,7 +3,7 @@ package ab3d.game;
 import ab3d.data.FloorLine;
 import ab3d.data.Level;
 import ab3d.data.Zone;
-import ab3d.m68k.M68k;
+import ab3d.engine.Fixed;
 
 /**
  * Player movement and zone tracking.
@@ -130,31 +130,34 @@ public final class Player {
      * adds twenty-three back, which is a roundabout way of saying six.
      */
     public void clump(int speed, ab3d.engine.Sound sound) {
-        int d3 = Math.max(-50, Math.min(50, speed));
+        int pace = Math.max(-50, Math.min(50, speed));
         if (ducked) {
-            d3 = M68k.asrW(d3, 1);                  // asr.w #1,d3
+            pace >>= 1;
         }
-        int d2 = M68k.w(d3 * 16);
-        int d1 = M68k.w(clumpTime + d2);
-        clumpTime = d1 & 4095;
-        if ((d1 & -4096) == 0) {
-            return;                                 // .noclump
+        if (stride(pace * 16)) {
+            footstep(sound);
         }
-        footstep(sound);
+    }
+
+    /** Moves the stride counter on; true when that completes a step. */
+    private boolean stride(int by) {
+        int time = (short) (clumpTime + by);
+        clumpTime = time & 4095;
+        return time != clumpTime;
     }
 
     /** {@code PLR1clump}: which footstep, from the floor underfoot. */
     private void footstep(ab3d.engine.Sound sound) {
         Zone here = level.zone(camera.zone);
-        int d0 = here.floorNoise;
+        int noise = here.floorNoise;
         // the water has to be above the floor and above the eye to count
         if (here.waterHeight < here.floorHeight && here.waterHeight >= camera.yoff) {
-            d0 = ab3d.engine.Sound.SPLASH - 23;
+            noise = ab3d.engine.Sound.SPLASH - 23;
         }
         if (stoodInTop) {
-            d0 = here.upperFloorNoise;
+            noise = here.upperFloorNoise;
         }
-        sound.play(d0 + 23, 0, 100, 80, 0xf9, false);
+        sound.play(noise + 23, 0, 100, 80, 0xf9, false);
     }
 
     /** {@code PLR1_clumptime}. */
@@ -217,66 +220,40 @@ public final class Player {
                             boolean slideRight, boolean run,
                             ab3d.engine.Sound sound) {
         resync();
-        int d1 = run ? TURN_MAX_RUN : TURN_MAX;
-        int d2 = run ? ACCEL_RUN : ACCEL;
+        int turnMax = run ? TURN_MAX_RUN : TURN_MAX;
+        int accel = run ? ACCEL_RUN : ACCEL;
         if (ducked) {
-            d2 = M68k.asrW(d2, 1);                 // asr.w #1,d2
+            accel >>= 1;
         }
 
-        // move.w d3,d5 / add.w d5,d5 / add.w d5,d3 / asr.w #2,d3 / bge / addq #1
-        int d3 = M68k.asrW(M68k.w(angspd * 3), 2);
-        if (d3 < 0) {
-            d3++;
+        // the turning speed loses a quarter of itself, and one more to the left
+        int turn = angspd * 3 >> 2;
+        if (turn < 0) {
+            turn++;
         }
         if (left) {
-            d3 -= TURN_ACCEL;
+            turn -= TURN_ACCEL;
         }
         if (right) {
-            d3 += TURN_ACCEL;
+            turn += TURN_ACCEL;
         }
-        d3 = Math.max(-d1, Math.min(d1, d3));
-        angspd = d3;
-        // add.w d3,d0 twice into angpos, which counts 8192 to the turn
-        camera.angle = (camera.angle + d3) & (ab3d.data.SineTable.FULL - 1);
+        angspd = Math.max(-turnMax, Math.min(turnMax, turn));
+        camera.angle = (camera.angle + angspd) & (ab3d.data.SineTable.FULL - 1);
 
-        int d4 = 0;
-        if (slideLeft) {
-            d4 = M68k.asrW(d2 + d2, 1);
-        }
-        if (slideRight) {
-            d4 = -M68k.asrW(d2 + d2, 1);
-        }
-
-        int sin = camera.sin(sine), cos = camera.cos(sine);
-        // neg.l / asr.l #3, one more when it was negative: an eighth, rounded
-        int d6 = friction(xspd);
-        int d7 = friction(zspd);
-
-        int f = 0;
-        if (fwd) {
-            f = -d2;
-        }
-        if (back) {
-            f = d2;
-        }
-        // asl.w #6,d2 / add.w PLR1_clumptime,d2: the footsteps run off the same
-        int step = M68k.w(f << 6);
-        int c = M68k.w(clumpTime + step);
-        clumpTime = c & 4095;
-        if ((c & -4096) != 0 && sound != null) {
+        int slide = slideRight ? -accel : slideLeft ? accel : 0;
+        int walk = back ? accel : fwd ? -accel : 0;
+        if (stride(walk << 6) && sound != null) {
             footstep(sound);
         }
 
-        d6 -= M68k.muls(sin, f);
-        d7 -= M68k.muls(cos, f);
-        d6 -= M68k.muls(cos, d4);
-        d7 += M68k.muls(sin, d4);
-        xspd += d6;
-        zspd += d7;
+        int sin = camera.sin(sine), cos = camera.cos(sine);
+        xspd += friction(xspd) - Fixed.mul(sin, walk) - Fixed.mul(cos, slide);
+        zspd += friction(zspd) - Fixed.mul(cos, walk) + Fixed.mul(sin, slide);
         sx += xspd;
         sz += zspd;
     }
 
+    /** What a speed loses in a tick: an eighth of itself, against its direction. */
     private static int friction(int spd) {
         int d = -spd;
         return d > 0 ? (d >> 3) + 1 : d >> 3;
@@ -293,7 +270,7 @@ public final class Player {
         resync();
         int nx = (int) (sx >> 16), nz = (int) (sz >> 16);
         if (nx != camera.x || nz != camera.z) {
-            move(M68k.w(nx - camera.x), M68k.w(nz - camera.z));
+            move((short) (nx - camera.x), (short) (nz - camera.z));
         }
         sx = ((long) camera.x << 16) | (sx & 0xffff);
         sz = ((long) camera.z << 16) | (sz & 0xffff);

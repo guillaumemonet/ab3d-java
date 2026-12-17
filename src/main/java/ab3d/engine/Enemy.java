@@ -1,7 +1,6 @@
 package ab3d.engine;
 
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
  * The enemy routines, from the files source/aliencontrol.s pulls in.
@@ -385,7 +384,7 @@ public final class Enemy {
      */
     private int topOf(Kind k, int base) {
         int lift = k == BIG_RED ? 200 : k.standOff();   // sub.w #200 for that one
-        return M68k.w(lv.data.s16(base + Obj.HEIGHT) - lift) << 7;
+        return (short) (lv.data.s16(base + Obj.HEIGHT) - lift) << 7;
     }
 
     /** {@code move.w #80,d0} before {@code FindCloseRoom}. */
@@ -436,7 +435,7 @@ public final class Enemy {
                 }
                 return;
             }
-            third = M68k.w(third - frames);
+            third = (short) (third - frames);
             // bge .waitandsee / move.w #0,ThirdTimer(a0): the later files
             // clamp the wait at nought, so a burst always starts from the top
             if (third < 0 && t != Traits.NONE) {
@@ -465,7 +464,7 @@ public final class Enemy {
             // ExplodeIntoBits would go; without that it simply lies there
             int floorAt = floorOf(zone, inTop) - k.standOff();
             int h = lv.data.s16(base + Obj.HEIGHT) + frames * FALL_SPEED;
-            lv.data.setS16(base + Obj.HEIGHT, M68k.w(Math.min(h, floorAt)));
+            lv.data.setS16(base + Obj.HEIGHT, (short) Math.min(h, floorAt));
             lv.data.setS16(base + Obj.GRAPHIC_ROOM, lv.data.s16(base + Obj.ZONE));
             return;
         }
@@ -477,10 +476,10 @@ public final class Enemy {
             lv.data.setS16(base + Obj.GRAPHIC_ROOM, lv.data.s16(base + Obj.ZONE));
             return;
         }
-        int d1 = Math.max(0, lv.data.s16(base + Obj.THIRD_TIMER) - frames);
-        lv.data.setS16(base + Obj.THIRD_TIMER, d1);
+        int left = Math.max(0, lv.data.s16(base + Obj.THIRD_TIMER) - frames);
+        lv.data.setS16(base + Obj.THIRD_TIMER, left);
         lv.data.setS16(base + Obj.FRAME,
-                       k.dying()[Math.min(d1, k.dying().length - 1)]);
+                       k.dying()[Math.min(left, k.dying().length - 1)]);
         lv.data.setU8(base + Obj.NUM_LIVES, 0);
         settle(base, zone, inTop, k.deadOff());
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, lv.data.s16(base + Obj.ZONE));
@@ -501,11 +500,11 @@ public final class Enemy {
         drawAs(k, base, alien.viewpointToDraw(oldX, oldZ, facing, px, pz));
 
         // muls TempFrames,d2: a step is its top speed times the frames elapsed
-        int speed = M68k.muls(lv.data.s16(base + Obj.MAX_SPEED), frames);
-        long step = alien.goInDirection(oldX, oldZ, facing, speed);
+        int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
+        AlienControl.Position step = alien.goInDirection(oldX, oldZ, facing, speed);
 
         int top = topOf(k, base);
-        int nx = AlienControl.newX(step), nz = AlienControl.newZ(step);
+        int nx = step.x(), nz = step.z();
         // move.l #n,CollideFlags / jsr Collision / tst.b hitwall / beq .canmove:
         // bumping into something is the same as a wall -- stay, and choose a
         // new direction
@@ -537,14 +536,14 @@ public final class Enemy {
         }
 
         // .keepsamedir: the walk timer, and a new direction when it runs out
-        int timer = M68k.w(lv.data.s16(base + Obj.OBJ_TIMER) - frames);
+        int timer = (short) (lv.data.s16(base + Obj.OBJ_TIMER) - frames);
         if (timer < 0) {
             int want;
             if (k.turns()) {
                 // GetRand / lsr #4 / and #255 / sub #128 / add d0,d0: a turn of
                 // up to a quarter either way, not a fresh angle
                 int turn = (((rand.next() >>> 4) & 255) - 128) * 2;
-                want = M68k.w(lv.data.s16(base + Obj.FACING) + turn) & 8190;
+                want = (short) (lv.data.s16(base + Obj.FACING) + turn) & 8190;
             } else {
                 want = rand.next() & 8190;
             }
@@ -588,12 +587,12 @@ public final class Enemy {
 
         int aimX = px, aimZ = pz;
         if (k.circles()) {
-            long aim = alien.runAround(oldX, oldZ, px, pz, oldX, oldZ, px, pz,
+            AlienControl.Position aim = alien.runAround(oldX, oldZ, px, pz, oldX, oldZ, px, pz,
                                        sinval, cosval);
-            aimX = AlienControl.newX(aim);
-            aimZ = AlienControl.newZ(aim);
+            aimX = aim.x();
+            aimZ = aim.z();
         }
-        int speed = M68k.muls(lv.data.s16(base + Obj.MAX_SPEED), frames);
+        int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
         AlienControl.Approach a = alien.headTowardsAng(oldX, oldZ, aimX, aimZ,
                                                        speed, k.range());
         int top = topOf(k, base);
@@ -636,10 +635,10 @@ public final class Enemy {
                 playerDamage += k.bite();
                 bites++;
             } else {
-                lv.data.setS16(base + Obj.FOURTH_TIMER, M68k.w(wait - frames));
+                lv.data.setS16(base + Obj.FOURTH_TIMER, (short) (wait - frames));
             }
         } else if (k.shoot() != 0) {
-            lv.data.setS16(base + Obj.FOURTH_TIMER, M68k.w(wait - frames));
+            lv.data.setS16(base + Obj.FOURTH_TIMER, (short) (wait - frames));
         }
 
         if (takeDamage(k, base, zone)) {
@@ -681,7 +680,7 @@ public final class Enemy {
         lastPlayerZ = pz;
         lastPlayerY = py;
         // sub.w d0,FourthTimer(a0) / bgt.s .oktoshoot / move.w #50,ThirdTimer
-        int wait = M68k.w(lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
+        int wait = (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
         lv.data.setS16(base + Obj.FOURTH_TIMER, wait);
         if (wait <= 0) {
             lv.data.setS16(base + Obj.THIRD_TIMER, GIVE_UP);
@@ -704,7 +703,7 @@ public final class Enemy {
         }
         lv.data.setS32(base + Obj.SLOT, (k.slot() << 16) | frame);
 
-        int speed = M68k.muls(lv.data.s16(base + Obj.MAX_SPEED), frames);
+        int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
         AlienControl.Approach a = alien.headTowardsAng(x, z, px, pz, speed,
                                                        k.range());
         lv.data.setS16(base + Obj.FACING, a.facing());  // move.w AngRet,Facing
@@ -751,7 +750,7 @@ public final class Enemy {
      * to itself, then a wait of three hundred to five hundred and fifty-five.
      */
     private void hiss(int base, int frames, int sample) {
-        int sec = M68k.w(lv.data.s16(base + Obj.SEC_TIMER) - frames);
+        int sec = (short) (lv.data.s16(base + Obj.SEC_TIMER) - frames);
         if (sec >= 0) {
             lv.data.setS16(base + Obj.SEC_TIMER, sec);
             return;
@@ -872,9 +871,9 @@ public final class Enemy {
                               lastPlayerX, lastPlayerZ, lastPlayerY);
             return;
         }
-        long d1 = ((long) dist * dist) >> 6;
-        long d0 = (rand.next() & 0x7fff) << 2;
-        if (d0 > d1) {
+        long needed = ((long) dist * dist) >> 6;
+        long rolled = (rand.next() & 0x7fff) << 2;
+        if (rolled > needed) {
             playerDamage += k.shoot();              // add.b #4,damagetaken(a1)
         }
     }
@@ -1023,7 +1022,7 @@ public final class Enemy {
         if (zone < 0 || zone >= lv.zones.length) {
             return;
         }
-        lv.data.setS16(base + Obj.HEIGHT, M68k.w(floorOf(zone, inTop) - off));
+        lv.data.setS16(base + Obj.HEIGHT, (short) (floorOf(zone, inTop) - off));
     }
 
     /** {@code move.l ToZoneFloor(a1),d0 / asr.l #7,d0}, or the upper storey's. */

@@ -4,7 +4,6 @@ import ab3d.data.GameObject;
 import ab3d.data.GunData;
 import ab3d.data.Level;
 import ab3d.data.Zone;
-import ab3d.m68k.M68k;
 
 /**
  * {@code ObjectHandler}, transcribed from source/anims, together with the loop
@@ -261,7 +260,7 @@ public final class ObjectHandler {
         // move.l ToZoneFloor(a1),d0 -- or ToUpperFloor when the object is up
         int floor = top != 0 ? lv.zone(zone).upperFloorHeight
                              : lv.zone(zone).floorHeight;
-        lv.data.setS16(base + 4, M68k.w((floor >> 7) - drop));
+        lv.data.setS16(base + 4, (short) ((floor >> 7) - drop));
 
         if (zone != playerZone) {
             return false;                              // cmp.w 12(a0),d7 / bne
@@ -270,8 +269,8 @@ public final class ObjectHandler {
         if (pt < 0 || pt >= lv.objectPointX.length) {
             return false;
         }
-        long dx = M68k.w(lv.objectPointX[pt] - px);
-        long dz = M68k.w(lv.objectPointZ[pt] - pz);
+        long dx = (short) (lv.objectPointX[pt] - px);
+        long dz = (short) (lv.objectPointZ[pt] - pz);
         return dx * dx + dz * dz < (long) REACH * REACH;   // slt hitwall
     }
 
@@ -327,7 +326,7 @@ public final class ObjectHandler {
         // move.w (a2,d1.w*2),d1: AmmoInGuns is read with the byte, not the slot
         int add = GunData.AMMO_IN_GUNS[which];
         guns.setWord(slot, GunData.AMMO,
-                     M68k.w(guns.unsigned(slot, GunData.AMMO) + add));
+                     (short) (guns.unsigned(slot, GunData.AMMO) + add));
         retire(o, base);
         sound.play(Sound.COLLECT, 0, 0, 50, lv.data.u8(base + 1), false);
         gunsTaken++;
@@ -373,7 +372,7 @@ public final class ObjectHandler {
         sound.play(Sound.RELOAD, 0, 0, 50, lv.data.u8(base + 1), false);
         int add = guns.byteAt(slot, GunData.CLIP) << 3;
         guns.setWord(slot, GunData.AMMO,
-                     M68k.w(guns.unsigned(slot, GunData.AMMO) + add));
+                     (short) (guns.unsigned(slot, GunData.AMMO) + add));
         clipsTaken++;
     }
 
@@ -413,7 +412,7 @@ public final class ObjectHandler {
             return conditions;
         }
         // move.l 2(a1),d0 / asr.l #7,d0 / sub.w #16,d0 / move.w d0,4(a0)
-        int height = M68k.w((lv.zone(zone).floorHeight >> 7) - 16);
+        int height = (short) ((lv.zone(zone).floorHeight >> 7) - 16);
         lv.data.setS16(base + 4, height);
 
         if (zone != playerZone) {
@@ -424,8 +423,8 @@ public final class ObjectHandler {
             return conditions;
         }
         // CheckHit: the squared distance against 100*100
-        long dx = M68k.w(lv.objectPointX[pt] - px);
-        long dz = M68k.w(lv.objectPointZ[pt] - pz);
+        long dx = (short) (lv.objectPointX[pt] - px);
+        long dz = (short) (lv.objectPointZ[pt] - pz);
         if (dx * dx + dz * dz >= (long) REACH * REACH) {
             return conditions;                          // slt hitwall / beq
         }

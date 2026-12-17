@@ -15,7 +15,7 @@ import ab3d.game.KeyMap;
 import ab3d.game.Shell;
 import ab3d.game.Player;
 import ab3d.engine.EngineState;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.render.Framebuffer;
 import ab3d.render.PortalRenderer;
 
@@ -49,9 +49,9 @@ import java.util.Set;
  * jME's job here is deliberately small: open a window, own the input, and blit
  * one texture. Everything inside the view is computed on the CPU.
  *
- * The internal resolution follows {@code -Dab3d.res=N}: the engine's own view is
- * 192 x 80 displayed pixels, which is the default, and N multiplies both axes
- * without touching the field of view.
+ * How fine the view is drawn follows {@code -Dab3d.res=N}: the original's is
+ * ninety-six by eighty, and N multiplies both without touching the field of
+ * view. One is the original picture, pixel for pixel.
  */
 public final class Ab3dGame extends SimpleApplication
         implements RawInputListener {
@@ -97,9 +97,16 @@ public final class Ab3dGame extends SimpleApplication
     private static final int STATUS_HEIGHT = 24;
 
 
-    private static int resolution() {
-        return Math.max(1, Math.min(8, Integer.getInteger("ab3d.res", 1)));
-    }
+    /**
+     * {@code -Dab3d.res=N}: how many times finer than the original's ninety-six
+     * by eighty the view is drawn. One is the original picture exactly. The
+     * window shows each of the original's pixels as a block of six, so six gives
+     * every pixel of the window its own.
+     */
+    private static final int RESOLUTION =
+            Math.max(1, Math.min(12, Integer.getInteger("ab3d.res", 6)));
+    /** How much finer the picture sent to the card is than the PAL screen. */
+    private static final int FINE = (RESOLUTION + 1) / 2;
 
     private static int displayScale(int viewWidth) {
         return Math.max(1, TARGET_WINDOW_WIDTH / viewWidth);
@@ -131,7 +138,7 @@ public final class Ab3dGame extends SimpleApplication
     private Player player;
     private PortalRenderer renderer;
     /** The transcribed chain, used unless -Dab3d.renderer=old is given. */
-    private Frame68k frame;
+    private Engine frame;
     private boolean useTranscribed = !"old".equals(System.getProperty("ab3d.renderer"));
 
     /**
@@ -163,7 +170,13 @@ public final class Ab3dGame extends SimpleApplication
 
     private ByteBuffer imageBuffer;
     private Image image;
-    private byte[] rgba;
+    private Texture2D texture;
+    private Picture picture;
+    /** The view in twelve-bit colour, when it has to be gathered from elsewhere. */
+    private final short[] plainView =
+            new short[EngineState.VIEW_COLUMNS * EngineState.VIEW_ROWS];
+    /** One row of the picture, as it goes to the card. */
+    private final byte[] line = new byte[SCREEN_WIDTH * FINE * 4];
     private BitmapText hud;
 
     /** {@code KeyMap}: which raw keys are down. */
@@ -264,7 +277,7 @@ public final class Ab3dGame extends SimpleApplication
     @Override
     public void simpleInitApp() {
         checkGpu();
-        framebuffer = new Framebuffer(resolution());
+        framebuffer = new Framebuffer(FINE);
         try {
             GameData game = GameData.fromSystemProperty();
             level = Level.load(game, levelName);
@@ -279,8 +292,7 @@ public final class Ab3dGame extends SimpleApplication
             controls = shell.controls;
             shell.setLevel(levelName.charAt(levelName.length() - 1) - 'a');
             if (useTranscribed) {
-                frame = new Frame68k(level, game);
-                frame.setSound(noise);
+                frame = newEngine(game);
             } else {
                 renderer = new PortalRenderer(level, sine, new WallTextures(game),
                         FloorTexture.load(game), new SpriteBank(game), framebuffer);
@@ -298,23 +310,16 @@ public final class Ab3dGame extends SimpleApplication
         flyCam.setEnabled(false);
         inputManager.setCursorVisible(true);
 
-        rgba = new byte[framebuffer.rgbaSize()];
         screen = new byte[SCREEN_WIDTH * SCREEN_HEIGHT * 4];
-        imageBuffer = BufferUtils.createByteBuffer(screen.length);
-        image = new Image(Image.Format.RGBA8, SCREEN_WIDTH, SCREEN_HEIGHT,
+        imageBuffer = BufferUtils.createByteBuffer(screen.length * FINE * FINE);
+        image = new Image(Image.Format.RGBA8, SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE,
                 imageBuffer, ColorSpace.sRGB);
 
-        Texture2D texture = new Texture2D(image);
-        texture.setMagFilter(Texture.MagFilter.Nearest);
-        texture.setMinFilter(Texture.MinFilter.NearestNoMipMaps);
-
-        int scale = displayScale(SCREEN_WIDTH);
-        Picture view = new Picture("ab3d-view");
-        view.setTexture(assetManager, texture, false);
-        view.setWidth(SCREEN_WIDTH * scale);
-        view.setHeight(SCREEN_HEIGHT * scale);
-        view.setPosition(0, STATUS_HEIGHT);
-        guiNode.attachChild(view);
+        texture = new Texture2D(image);
+        picture = new Picture("ab3d-view");
+        picture.setTexture(assetManager, texture, false);
+        fitPicture(settings.getWidth(), settings.getHeight());
+        guiNode.attachChild(picture);
 
         hud = new BitmapText(guiFont);
         hud.setSize(14);
@@ -325,6 +330,34 @@ public final class Ab3dGame extends SimpleApplication
         // does -- which is the original's own arrangement, and the only one in
         // which CHANGECONTROLS can mean anything.
         inputManager.addRawInputListener(this);
+    }
+
+    @Override
+    public void reshape(int width, int height) {
+        super.reshape(width, height);
+        if (picture != null) {
+            fitPicture(width, height);
+        }
+    }
+
+    /**
+     * Makes the picture as large as the window allows, in its own proportions,
+     * centred over the status line.
+     *
+     * At a whole multiple every pixel keeps its hard edges. In
+     * between, some would come out wider than others, so those are smoothed.
+     */
+    private void fitPicture(int width, int height) {
+        float scale = Math.max(0.1f, Math.min(width / (float) SCREEN_WIDTH,
+                (height - STATUS_HEIGHT) / (float) SCREEN_HEIGHT));
+        int w = Math.round(SCREEN_WIDTH * scale), h = Math.round(SCREEN_HEIGHT * scale);
+        boolean whole = w % image.getWidth() == 0;
+        texture.setMagFilter(whole ? Texture.MagFilter.Nearest : Texture.MagFilter.Bilinear);
+        texture.setMinFilter(whole ? Texture.MinFilter.NearestNoMipMaps
+                                   : Texture.MinFilter.BilinearNoMipMaps);
+        picture.setWidth(w);
+        picture.setHeight(h);
+        picture.setPosition((width - w) / 2, STATUS_HEIGHT + (height - STATUS_HEIGHT - h) / 2);
     }
 
     @Override
@@ -464,8 +497,7 @@ public final class Ab3dGame extends SimpleApplication
             player = new Player(level);
             energy = Border.ENERGY_MAX;
             if (useTranscribed) {
-                frame = new Frame68k(level, game);
-                frame.setSound(noise);
+                frame = newEngine(game);
                 player.collision = frame.collision;
             }
         } catch (Exception e) {
@@ -512,7 +544,7 @@ public final class Ab3dGame extends SimpleApplication
             shell.tick();
             java.util.Arrays.fill(screen, (byte) 0);
             shell.draw(screen, SCREEN_WIDTH * 4);
-            blit();
+            present(null, 0, 0);
             hud.setText(shell.state == Shell.State.TITLE
                         ? "" : "cursors to choose, space or return to select");
             return;
@@ -582,20 +614,24 @@ public final class Ab3dGame extends SimpleApplication
             spaceTapped = false;
         }
         if (useTranscribed) {
-            int[] e = eye();
+            double[] e = eye();
             frame.render(player.camera.zone, e[0], e[1], e[2], e[3]);
-            toRgba(frame.state(), rgba);
         } else {
             renderer.render(framebuffer, player.camera);
-            framebuffer.toRgba(rgba);
         }
-        stretchView();
         panel.setKeys(useTranscribed ? frame.conditions : 0);
         panel.setBars(energy, ammo);
         drawBorders();
         drawPanel();
 
-        blit();
+        if (!useTranscribed) {
+            present(framebuffer.pixels, framebuffer.width, framebuffer.height);
+        } else if (frame.hd() != null) {
+            present(frame.hd().pixels, frame.hd().width, frame.hd().height);
+        } else {
+            gatherView(frame.state());
+            present(plainView, EngineState.VIEW_COLUMNS, EngineState.VIEW_ROWS);
+        }
 
         hud.setText(useTranscribed ? String.format(
                 "%s  zone %3d   x %5d  z %5d   angle %4d   "
@@ -648,29 +684,45 @@ public final class Ab3dGame extends SimpleApplication
                 frame.gunData.has(7) ? 1 : 0, ammo);
     }
 
-    /** jME textures start at the bottom row, the composite screen at the top. */
-    private void blit() {
+    private Engine newEngine(GameData game) throws java.io.IOException {
+        Engine e = new Engine(level, game);
+        e.setSound(noise);
+        e.setResolution(RESOLUTION);
+        return e;
+    }
+
+    /**
+     * Sends the picture to the card: the screen made larger, with the view in
+     * the middle of it at its own resolution.
+     *
+     * jME textures start at the bottom row, the screen at the top.
+     *
+     * @param view twelve-bit colours in plain rows, or null for the screen alone
+     */
+    private void present(short[] view, int columns, int rows) {
+        int left = VIEW_LEFT * FINE, wide = VIEW_WIDTH * FINE, tall = VIEW_HEIGHT * FINE;
         imageBuffer.clear();
-        int stride = SCREEN_WIDTH * 4;
-        for (int y = SCREEN_HEIGHT - 1; y >= 0; y--) {
-            imageBuffer.put(screen, y * stride, stride);
+        for (int y = SCREEN_HEIGHT * FINE - 1; y >= 0; y--) {
+            int from = y / FINE * SCREEN_WIDTH * 4;
+            for (int x = 0, at = 0; x < SCREEN_WIDTH; x++, from += 4) {
+                for (int i = 0; i < FINE; i++, at += 4) {
+                    System.arraycopy(screen, from, line, at, 4);
+                }
+            }
+            if (view != null && y < tall) {
+                int row = y * rows / tall * columns;
+                for (int x = 0, at = left * 4; x < wide; x++) {
+                    int c = view[row + x * columns / wide];
+                    line[at++] = (byte) ((c >> 8 & 0xf) * 17);
+                    line[at++] = (byte) ((c >> 4 & 0xf) * 17);
+                    line[at++] = (byte) ((c & 0xf) * 17);
+                    line[at++] = (byte) 0xff;
+                }
+            }
+            imageBuffer.put(line);
         }
         imageBuffer.flip();
         image.setUpdateNeeded();
-    }
-
-    /** The rendered view into the middle of the screen, between the borders. */
-    private void stretchView() {
-        int fw = framebuffer.width, fh = framebuffer.height;
-        int src = fw * 4, dst = SCREEN_WIDTH * 4;
-        for (int y = 0; y < VIEW_HEIGHT; y++) {
-            int sy = y * fh / VIEW_HEIGHT;
-            for (int x = 0; x < VIEW_WIDTH; x++) {
-                int sx = x * fw / VIEW_WIDTH;
-                System.arraycopy(rgba, sy * src + sx * 4, screen,
-                                 y * dst + (VIEW_LEFT + x) * 4, 4);
-            }
-        }
     }
 
     /**
@@ -716,44 +768,12 @@ public final class Ab3dGame extends SimpleApplication
         }
     }
 
-    /**
-     * The 96 x 80 view buffer into the RGBA image.
-     *
-     * The engine's rows are 104 four-byte slots wide and the view uses the first
-     * 96 of them, so a pixel is two words apart. The display is twice as wide as
-     * it is deep in engine columns -- 192 by 80 -- so the horizontal and vertical
-     * scales are worked out separately; using one for both squashes the view into
-     * the top half of the window.
-     */
-    private void toRgba(EngineState st, byte[] out) {
-        int sx = Math.max(1, framebuffer.width / EngineState.VIEW_COLUMNS);
-        int sy = Math.max(1, framebuffer.height / EngineState.VIEW_ROWS);
-        int stride = framebuffer.width * 4;
-        for (int row = 0; row < EngineState.VIEW_ROWS; row++) {
+    /** The original's view out of its copper layout, into plain rows. */
+    private void gatherView(EngineState st) {
+        for (int row = 0, at = 0; row < EngineState.VIEW_ROWS; row++) {
             int base = st.rowStart(row);
             for (int col = 0; col < EngineState.VIEW_COLUMNS; col++) {
-                int c = st.screen[base + EngineState.columnWord(col)] & 0x0fff;
-                int r = (c >> 8) & 0xf, g = (c >> 4) & 0xf, b = c & 0xf;
-                byte rr = (byte) (r | (r << 4));
-                byte gg = (byte) (g | (g << 4));
-                byte bb = (byte) (b | (b << 4));
-                for (int dy = 0; dy < sy; dy++) {
-                    int y = row * sy + dy;
-                    if (y >= framebuffer.height) {
-                        break;
-                    }
-                    for (int dx = 0; dx < sx; dx++) {
-                        int x = col * sx + dx;
-                        if (x >= framebuffer.width) {
-                            break;
-                        }
-                        int at = y * stride + x * 4;
-                        out[at] = rr;
-                        out[at + 1] = gg;
-                        out[at + 2] = bb;
-                        out[at + 3] = (byte) 0xff;
-                    }
-                }
+                plainView[at++] = st.screen[base + EngineState.columnWord(col)];
             }
         }
     }
@@ -822,18 +842,18 @@ public final class Ab3dGame extends SimpleApplication
      * a change of room it draws the tick position itself, since a point
      * between two rooms may lie in neither.
      */
-    private int[] eye() {
+    private double[] eye() {
         ab3d.game.Camera c = player.camera;
         if (prevZone != c.zone) {
-            return new int[]{c.x, c.z, c.yoff, c.angle};
+            return new double[]{c.x, c.z, c.yoff, c.angle};
         }
         float t = Math.max(0f, Math.min(1f, tickTime));
         int da = ((c.angle - prevAngle + 2048) & 4095) - 2048;
-        return new int[]{
-            Math.round(prevX + (c.x - prevX) * t),
-            Math.round(prevZ + (c.z - prevZ) * t),
-            Math.round(prevYoff + (c.yoff - prevYoff) * t),
-            (prevAngle + Math.round(da * t)) & 4095,
+        return new double[]{
+            prevX + (c.x - prevX) * t,
+            prevZ + (c.z - prevZ) * t,
+            prevYoff + (c.yoff - prevYoff) * t,
+            (prevAngle + da * t + 4096) % 4096,
         };
     }
 

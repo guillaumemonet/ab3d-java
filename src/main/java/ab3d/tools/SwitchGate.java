@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Switches;
 
 /**
@@ -19,7 +19,7 @@ public final class SwitchGate {
         GameData game = GameData.fromSystemProperty();
         for (String name : new String[]{"level_a", "level_b", "level_c"}) {
             Level lv = Level.load(game, name);
-            Frame68k f = new Frame68k(lv, game);
+            Engine f = new Engine(lv, game);
 
             for (Switches.Switch sw : f.switches.switches) {
                 if (sw.present < 0 || sw.point < 0 || sw.point + 1 >= lv.numPoints) {

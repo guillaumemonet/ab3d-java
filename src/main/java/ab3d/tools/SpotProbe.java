@@ -5,7 +5,7 @@ import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.data.Zone;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /** What blocks the player at one spot: every exit line of the zone, with reasons. */
 public final class SpotProbe {
@@ -16,7 +16,7 @@ public final class SpotProbe {
         int zi = Integer.parseInt(args[1]);
         int x = Integer.parseInt(args[2]);
         int z = Integer.parseInt(args[3]);
-        Frame68k f = new Frame68k(lv, game);
+        Engine f = new Engine(lv, game);
 
         int angle = args.length > 4 ? Integer.parseInt(args[4]) : 0;
         f.render(zi, x, z, lv.zone(zi).floorHeight - 12 * 1024, angle);

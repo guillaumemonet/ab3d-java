@@ -3,7 +3,6 @@ package ab3d.engine;
 import ab3d.data.BinReader;
 import ab3d.data.FloorLine;
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -112,25 +111,21 @@ public final class Lifts {
     public void update(int frames, int viewerZone, boolean spaceTapped,
                        int conditions) {
         for (Lift l : lifts) {
-            int d0 = l.bottom;
-            int d1 = l.top;
-            int d3 = M68k.w(l.height + M68k.muls(l.speed, Math.max(1, frames)));
-            int d2 = l.speed;
+            int height = (short) (l.height + Fixed.mul(l.speed, Math.max(1, frames)));
+            int speed = l.speed;
 
-            // cmp.w d3,d0 / sle liftatbot / bgt .nolower: a lift clamps here too
-            boolean atBottom = d0 <= d3;
-            if (d0 <= d3) {
-                d2 = 0;
-                d3 = d0;                          // move.w d0,d3
+            boolean atBottom = height >= l.bottom;
+            if (atBottom) {
+                speed = 0;
+                height = l.bottom;                // a lift is held to both ends
             }
-            boolean atTop = d1 >= d3;
-            if (d1 >= d3) {
-                d2 = 0;
-                d3 = d1;
+            boolean atTop = height <= l.top;
+            if (atTop) {
+                speed = 0;
+                height = l.top;
             }
-
-            l.height = d3;
-            g.setS16(l.at + 4, d3);
+            l.height = height;
+            g.setS16(l.at + 4, height);
 
             boolean aboard = l.zone == viewerZone;   // seq PLR1_stoodonlift
             boolean satisfied = (l.conditions & conditions) == l.conditions;
@@ -144,7 +139,7 @@ public final class Lifts {
                 mask = triggerMask(l.raiseKind, spaceTapped, aboard);
                 newSpeed = RAISE_SPEED;
             } else {
-                mask = 0;                         // mid-travel: move.w #0,d1
+                mask = 0;                         // mid-travel
                 newSpeed = 0;
             }
             if (!satisfied) {
@@ -165,12 +160,12 @@ public final class Lifts {
                 }
             }
             if (hit) {
-                d2 = newSpeed;
+                speed = newSpeed;
             }
-            l.speed = d2;
-            g.setS16(l.at + 6, d2);
+            l.speed = speed;
+            g.setS16(l.at + 6, speed);
 
-            apply(l, d3);
+            apply(l, height);
         }
     }
 
@@ -192,28 +187,27 @@ public final class Lifts {
     }
 
     /**
-     * {@code asr.w #2,d3 / muls #256,d3 / move.l d3,2(a1)}.
+     * Writes a lift's height where the drawing and the movement read it.
      *
      * Offset 2 is {@code ToZoneFloor}; the door routine writes offset 6 instead.
      * The lift's walls take the height at offset 20 of their record, which is the
      * top edge, where a door's take offset 24, the bottom.
      */
     private void apply(Lift l, int height) {
-        int d3 = M68k.asrW(height, 2);
-        int d0 = M68k.w(M68k.aslW(d3, 2));
+        int offset = height & ~3;
         if (l.facePtr > 0) {
-            g.setS16(l.facePtr + 2, d0);
+            g.setS16(l.facePtr + 2, offset);
         }
-        int floor = M68k.muls(d3, 256);
+        int floor = (height >> 2) * 256;
         if (l.zone >= 0 && l.zone < lv.zones.length) {
             lv.data.setS32(lv.zone(l.zone).offset + 2, floor);
             lv.zone(l.zone).floorHeight = floor;
         }
-        int texOff = M68k.w(-d0) & 255;
+        int texOff = -offset & 255;
         for (int[] w : l.walls) {
             if (w[1] > 0) {
                 g.setS32(w[1] + 10, w[2] + texOff);
-                g.setS32(w[1] + 20, floor);       // move.l d3,20(a1)
+                g.setS32(w[1] + 20, floor);
             }
         }
     }

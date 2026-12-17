@@ -5,10 +5,8 @@ import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.SpriteBank;
 import ab3d.data.SpriteSheet;
-import ab3d.m68k.M68k;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * {@code BitMapObj}, transcribed from source/objdraw3.chipram.
@@ -49,20 +47,20 @@ public final class BitMapObj {
         int[] t = new int[74];
         int at = 0;
         for (int i = 0; i < 2; i++) {
-            t[at++] = 0;                       // dcb.w 2,64*0
+            t[at++] = 0;
         }
         for (int level = 1; level <= 13; level++) {
             for (int i = 0; i < 4; i++) {
-                t[at++] = level;               // dcb.w 4,64*level
+                t[at++] = level;
             }
         }
         while (at < t.length) {
-            t[at++] = 14;                      // dcb.w 20,64*14
+            t[at++] = 14;
         }
         return t;
     }
 
-    /** Depth at or below which an object is not drawn, {@code cmp.w #50,d1}. */
+    /** Depth at or below which an object is not drawn. */
     private static final int MIN_DEPTH = 50;
 
     private final EngineState s;
@@ -124,12 +122,10 @@ public final class BitMapObj {
         rowsFetched = 0;
         rejectedBy = null;
 
-        // move.w leftclip,leftclipb / move.w rightclip,rightclipb
         leftClipB = s.leftClip;
         rightClipB = s.rightClip;
 
-        // cmp.b #$ff,6(a0) / bne BitMapObj -- the caller has already chosen us
-        // tst.l 8(a0) / blt glassobj: slot and frame read as one longword
+        // slot and frame read as one number, whose sign marks a glass object
         if (o.slot < 0) {
             return reject("glassobj");
         }
@@ -138,70 +134,46 @@ public final class BitMapObj {
         if (point < 0 || point >= s.objRotZ.length) {
             return reject("nopoint");
         }
-
-        // move.w 2(a1,d0.w*8),d1 / cmp.w #50,d1 / ble objbehind
-        int d1 = s.objRotZ[point];
-        if (d1 <= MIN_DEPTH) {
+        int depth = s.objRotZ[point];
+        if (depth <= MIN_DEPTH) {
             return reject("tooclose");
         }
 
         // The room top and bottom, projected, then clamped to the wall clip
-        int d2 = s.topClip;
-        int d3 = s.botClip;
-
-        int d6 = M68k.w(M68k.w(M68k.divsInto(ty3d - s.yoff, d1)) + 40);
-        if (d6 >= d3) {
+        int roomTop = (short) (Fixed.divide(ty3d - s.yoff, depth) + EngineState.CENTRE_Y);
+        if (roomTop >= s.botClip) {
             return reject("toplow");
         }
-        if (d6 < d2) {
-            d6 = d2;
-        }
-        objClipT = d6;
-
-        d6 = M68k.w(M68k.w(M68k.divsInto(by3d - s.yoff, d1)) + 40);
-        if (d6 <= d2) {
+        objClipT = Math.max(roomTop, s.topClip);
+        int roomBottom = (short) (Fixed.divide(by3d - s.yoff, depth) + EngineState.CENTRE_Y);
+        if (roomBottom <= s.topClip) {
             return reject("bothigh");
         }
-        if (d6 > d3) {
-            d6 = d3;
-        }
-        objClipB = d6;
+        objClipB = Math.min(roomBottom, s.botClip);
 
-        // move.l 4(a1,d0.w*8),d0: the scaled, wobbled X
-        int d0 = s.objScaledX[point];
+        // Past the end of its table the original reads its own code; the tail is
+        // flat at row 14, so clamping gives the same answer for every depth the
+        // projection can actually produce.
+        int bright = Math.max(0, (short) ((depth >> 7) + o.brightness));
+        int shade = shadeRowFor(bright);
 
-        // move.w d1,d6 / asr.w #7,d6 / add.w (a0)+,d6 / bge / moveq #0,d6
-        d6 = M68k.w(M68k.asrW(d1, 7) + o.brightness);
-        if (d6 < 0) {
-            d6 = 0;
-        }
-        // move.w objscalecols(pc,d6.w*2),a4 -- past the table the original reads
-        // its own code; the tail is flat at row 14, so clamping gives the same
-        // answer for every depth the projection can actually produce.
-        int shade = OBJ_SCALE_COLS[Math.min(d6, OBJ_SCALE_COLS.length - 1)];
-
-        // move.w (a0)+,d2 / ext.l / asl.l #7 / sub.l yoff / divs d1 / add.w #39
-        int height = M68k.aslL(M68k.extL(o.height), 7) - s.yoff;
-        d2 = M68k.w(M68k.w(M68k.divsInto(height, d1)) + 39);
-
-        // divs d1,d0 / add.w #47,d0
-        d0 = M68k.w(M68k.w(M68k.divsInto(d0, d1)) + EngineState.CENTRE_X);
-
-        // move.b (a0)+,d3 / move.b (a0)+,d4 / lsl.w #7 / divs d1
-        d3 = M68k.w(M68k.divsInto(M68k.aslW(o.widthScale, 7), d1));
-        int d4 = M68k.w(M68k.divsInto(M68k.aslW(o.heightScale, 7), d1));
-
-        // sub.w d4,d2 / sub.w d3,d0: the top left corner
-        d2 = M68k.w(d2 - d4);
-        d0 = M68k.w(d0 - d3);
-        if (d0 >= rightClipB) {
+        // the middle of the sprite, its size, and so its top left corner
+        int midRow = (short) (Fixed.divide((o.height << 7) - s.yoff, depth)
+                              + EngineState.CENTRE_Y - 1);
+        int midColumn = (short) (Fixed.divide(s.objScaledX[point], depth)
+                                 + EngineState.CENTRE_X);
+        int halfWidth = (o.widthScale << 7) / depth;
+        int halfHeight = (o.heightScale << 7) / depth;
+        int left = (short) (midColumn - halfWidth);
+        int top = (short) (midRow - halfHeight);
+        if (left >= rightClipB) {
             return reject("offright");
         }
-        d3 = M68k.w(d3 + d3);                  // full width
-        if (d2 >= objClipB) {
+        if (top >= objClipB) {
             return reject("offbottom");
         }
-        d4 = M68k.w(d4 + d4);                  // full height
+        int width = halfWidth * 2;
+        int height = halfHeight * 2;
 
         SpriteSheet sheet = bank.sheet(o.slot);
         if (sheet == null) {
@@ -211,126 +183,86 @@ public final class BitMapObj {
         if (frame == null) {
             return reject("noframe");
         }
-        int downStrip = M68k.w(frame.downStrip());
-        int column = M68k.w(frame.ptrOffset()) / 4;
+        int firstColumn = (short) frame.ptrOffset() / 4;
 
-        // The two consttab entries: how far the graphic moves per screen pixel
-        int horiz = constEntry(d1, o.spriteWidth, o.widthScale);
-        int vert = constEntry(d1, o.spriteHeight, o.heightScale);
+        // how far the graphic moves per screen pixel, each way, as 16.16
+        int columnStep = stepFor(depth, o.spriteWidth, o.widthScale);
+        int rowStep = stepFor(depth, o.spriteHeight, o.heightScale);
 
-        // CLIP OBJECT TO TOP AND BOTTOM OF THE VISIBLE DISPLAY
-        int d7 = 0;
-        if (d2 < objClipT) {
-            d2 = M68k.w(d2 - objClipT);
-            d4 = M68k.w(d4 + d2);
-            if (d4 <= 0) {
+        // Clip to the top and bottom of what is visible
+        int rowsSkipped = 0;
+        if (top < objClipT) {
+            rowsSkipped = objClipT - top;
+            height -= rowsSkipped;
+            if (height <= 0) {
                 return reject("clippedout");
             }
-            d7 = M68k.w(-d2);                  // rows skipped at the top
-            d2 = objClipT;
+            top = objClipT;
         }
-        d6 = M68k.w(objClipB - d2);
-        if (d4 > d6) {
-            d4 = d6;
-        }
-        d4 = M68k.w(d4 - 1);                   // subq #1: dbra runs d4 + 1 times
-        if (d4 < 0) {
+        height = Math.min(height, objClipB - top);
+        if (height <= 0) {
             return reject("noheight");
         }
 
-        // move.l (a6,d2.w*4),d2 / add.l frompt,d2 / move.l d2,toppt
-        int topPt = s.rowStart(d2);
-
-        // Left edge
-        if (d0 < leftClipB) {
-            d0 = M68k.w(d0 - leftClipB);
-            d3 = M68k.w(d3 + d0);
-            if (d3 <= 0) {
+        // Left edge: the columns skipped still move through the graphic
+        if (left < leftClipB) {
+            int skipped = leftClipB - left;
+            width -= skipped;
+            if (width <= 0) {
                 return reject("clippedleft");
             }
-            // The skipped columns, stepped through the horizontal constant
-            int skipped = M68k.w(-d0);
-            int hi = M68k.muls(skipped, M68k.w(horiz >> 16));
-            int lo = M68k.swap(M68k.mulu(skipped, M68k.w(horiz)));
-            column += M68k.w(M68k.w(hi) + M68k.w(lo));
-            d0 = leftClipB;
+            firstColumn += (short) ((long) skipped * columnStep >> 16);
+            left = leftClipB;
         }
 
-        // Right edge
-        d6 = M68k.w(M68k.w(d0 + d3) - rightClipB);
-        if (d6 >= 0) {
-            d3 = M68k.w(M68k.w(d3 - 1) - d6);
-        }
+        // Right edge. A sprite that stops short of it is drawn a column wider
+        // than its width, which is how the original counts.
+        int past = left + width - rightClipB;
+        int columns = past >= 0 ? width - past : width + 1;
 
-        // lea (a1,d0.w*2),a1 -- objintocop, one word per column
-        int copAt = d0;
+        // The row the graphic starts at: what was clipped off the top, plus the
+        // frame's own offset, plus half a texel
+        int firstRow = (short) (((long) rowsSkipped * rowStep >> 16) + frame.downStrip());
 
-        // The row the graphic starts at, stepped by however much was clipped off
-        // the top, plus the frame own offset, plus the rounding bias.
-        int vhi = M68k.muls(d7, M68k.w(vert >> 16));
-        int vlo = M68k.swap(M68k.mulu(d7, M68k.w(vert)));
-        int d5 = M68k.w(M68k.w(vhi) + M68k.w(vlo));
-        d5 = M68k.setW(0, M68k.w(d5 + downStrip));
-        d5 += 0x80000000;                      // add.l #$80000000,d5
-
-        // move.l (a3),d2 / swap d2: the step, integer part in the low word
-        int vertStep = M68k.swap(vert);
-
-        lastDepth = d1;
-        lastColumn = column;
-        lastHoriz = horiz;
-        lastVert = vert;
-        lastStartRow = M68k.w(d5);
-        lastRows = d4 + 1;
+        lastDepth = depth;
+        lastColumn = firstColumn;
+        lastHoriz = columnStep;
+        lastVert = rowStep;
+        lastStartRow = firstRow;
+        lastRows = height;
         lastShade = shade;
 
-        int midObj = column;
-        d7 = 0;                                // 16.16, integer in the high word
-
-        for (int col = d3; col >= 0; col--) {
-            // swap d7 / lea (a5,d7.w*4),a5 / swap d7 / add.l a2,d7
-            int stripColumn = midObj + M68k.w(d7 >> 16);
-            d7 += horiz;
-
-            if (copAt < 0 || copAt >= objIntoCop.length) {
-                break;
-            }
-            int screen = topPt + (objIntoCop[copAt] & 0xffff) / 2;
-            copAt++;
-
-            if (sheet.isBlank(stripColumn)) {
-                blankColumns++;                // move.l (a5),d1 / beq blankstrip
+        int topRow = s.rowStart(top);
+        int across = 0;                        // 16.16
+        for (int c = left; c < left + columns && c < objIntoCop.length; c++) {
+            int column = firstColumn + (across >> 16);
+            across += columnStep;
+            if (sheet.isBlank(column)) {
+                blankColumns++;
                 continue;
             }
-            drawStrip(sheet, stripColumn, screen, d5, vertStep, d4, shade);
+            drawStrip(sheet, column, topRow + objIntoCop[c] / 2, firstRow, rowStep,
+                      height, shade);
             columnsDrawn++;
         }
         return pixelsWritten > 0;
     }
 
-    /**
-     * One column: {@code drawavertstrip}, the loop each of the three variants
-     * repeats around its own pixel fetch.
-     *
-     * The vertical walk keeps the texel row in a word and the fraction in a
-     * separate longword, and moves both with {@code add.l} then {@code addx.w}
-     * so the carry out of the fraction lands in the row. That pairing is why the
-     * row cannot simply be the top half of one 16.16 value here.
-     */
+    /** One column of the graphic, walked down in 16.16 from half a texel in. */
     private void drawStrip(SpriteSheet sheet, int column, int screen,
-                           int d5, int step, int rows, int shade) {
-        int d1 = d5;                           // move.l d5,d1
-        int d6 = d5;                           // move.l d5,d6
-
-        for (int r = rows; r >= 0; r--) {      // dbra d4
-            int where = sheet.rowPlacement(column, M68k.w(d1));
+                           int firstRow, int rowStep, int rows, int shade) {
+        int at = (firstRow << 16) + 0x8000;
+        for (int r = 0; r < rows; r++) {
+            int row = at >> 16;
+            at += rowStep;
+            int where = sheet.rowPlacement(column, row);
             if (where < 0) {
                 rowsBefore++;
             } else if (where > 0) {
                 rowsPast++;
             }
             rowsFetched++;
-            int pixel = sheet.pixel(column, M68k.w(d1));
+            int pixel = sheet.pixel(column, row);
             int colour = pixel == SpriteSheet.TRANSPARENT ? -1
                          : sheet.colour(shade, pixel);
             // -1 is "no colour for this", not a colour: written as it stood it
@@ -339,36 +271,28 @@ public final class BitMapObj {
                 s.screen[screen] = (short) colour;
                 pixelsWritten++;
             }
-            screen += EngineState.ROW_WORDS;   // adda.w #104*4,a6
-
-            // add.l d2,d6 / addx.w d2,d1
-            long sum = (d6 & 0xffffffffL) + (step & 0xffffffffL);
-            int carry = (int) (sum >>> 32);
-            d6 = (int) sum;
-            d1 = M68k.setW(d1, M68k.w(d1) + M68k.w(step) + carry);
+            screen += EngineState.ROW_WORDS;
         }
     }
 
     /**
-     * The {@code consttab} entry for one axis.
+     * How far a graphic moves for one screen pixel along one axis, as 16.16.
      *
-     * <pre>
-     *   move.w d1,d7 / move.b n(a0),d6 / add.w d6,d6 / mulu d6,d7
-     *   move.b m(a0),d6 / divu d6,d7 / swap / clr.w / swap
-     * </pre>
-     *
-     * The divide is unsigned and the swap-clear-swap throws the remainder away,
-     * so the index is a plain quotient however large the product got.
+     * The table is indexed by how many half texels of the graphic there are to a
+     * unit of its size on screen.
      */
-    private int constEntry(int depth, int texels, int scale) {
+    private int stepFor(int depth, int texels, int scale) {
         if (scale == 0) {
             return 0;
         }
-        int d7 = M68k.mulu(M68k.w(texels * 2), M68k.w(depth));
-        int index = M68k.w(M68k.divu(d7, scale)) & 0xffff;
+        int index = (texels * 2 * depth / scale) & 0xffff;
         return constStep[Math.min(index, constStep.length - 1)];
     }
 
+    /** The palette row for a brightness of nought or more. */
+    static int shadeRowFor(int bright) {
+        return OBJ_SCALE_COLS[Math.min(bright, OBJ_SCALE_COLS.length - 1)];
+    }
 
     private boolean reject(String why) {
         rejectedBy = why;

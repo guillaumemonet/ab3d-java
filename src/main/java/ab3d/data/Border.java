@@ -38,9 +38,9 @@ public final class Border {
     /** The header the hardware reads before the first line. */
     public static final int HEADER = 16;
 
-    /** {@code move.l #borders,a1 / add.l #25*8*2+6,a1}. */
+    /** {@code move.l #borders,left / add.l #25*8*2+6,left}. */
     public static final int ENERGY_AT = 25 * 16 + 6;
-    /** {@code move.l #borders+5184+25*16+1,a1}. */
+    /** {@code move.l #borders+5184+25*16+1,left}. */
     public static final int AMMO_AT = 25 * 16 + 1;
     /** {@code move.w #127,d0} and {@code cmp.w #63,Ammo}. */
     public static final int ENERGY_MAX = 127, AMMO_MAX = 63;
@@ -69,7 +69,7 @@ public final class Border {
      * {@code FullEnergy}, then {@code LessEnergy} for what is missing.
      *
      * The strip holds the bar as it looks when full, four bytes a line -- one
-     * for each of the pair's four planes, written at {@code (a1)}, {@code 8(a1)}
+     * for each of the pair's four planes, written at {@code (left)}, {@code 8(left)}
      * and the same two in the second sprite. Drawing it whole and then clearing
      * the top says the same thing as the original's two directions, and says it
      * without carrying {@code OldEnergy} between frames, which exists only so
@@ -83,13 +83,13 @@ public final class Border {
         shownEnergy = level;
         cache[0] = null;
         for (int i = 0; i <= ENERGY_MAX; i++) {
-            int a1 = ENERGY_AT + i * LINE_BYTES;
-            int a2 = a1 + SPRITE_BYTES;
+            int left = ENERGY_AT + i * LINE_BYTES;
+            int right = left + SPRITE_BYTES;
             boolean lit = i >= ENERGY_MAX - level;   // d3 = 127 - Energy
-            data[a1] = lit ? health[i * 4] : 0;
-            data[a1 + 8] = lit ? health[i * 4 + 1] : 0;
-            data[a2] = lit ? health[i * 4 + 2] : 0;
-            data[a2 + 8] = lit ? health[i * 4 + 3] : 0;
+            data[left] = lit ? health[i * 4] : 0;
+            data[left + 8] = lit ? health[i * 4 + 1] : 0;
+            data[right] = lit ? health[i * 4 + 2] : 0;
+            data[right + 8] = lit ? health[i * 4 + 3] : 0;
         }
     }
 
@@ -111,13 +111,13 @@ public final class Border {
         for (int i = 0; i <= AMMO_MAX; i++) {
             boolean lit = i >= AMMO_MAX - level;
             for (int half = 0; half < 2; half++) {
-                int a1 = base + (i * 2 + half) * LINE_BYTES;
-                int a2 = a1 + SPRITE_BYTES;
+                int left = base + (i * 2 + half) * LINE_BYTES;
+                int right = left + SPRITE_BYTES;
                 int at = i * 8 + half * 4;
-                data[a1] = lit ? ammo[at] : 0;
-                data[a1 + 8] = lit ? ammo[at + 1] : 0;
-                data[a2] = lit ? ammo[at + 2] : 0;
-                data[a2 + 8] = lit ? ammo[at + 3] : 0;
+                data[left] = lit ? ammo[at] : 0;
+                data[left + 8] = lit ? ammo[at + 1] : 0;
+                data[right] = lit ? ammo[at + 2] : 0;
+                data[right + 8] = lit ? ammo[at + 3] : 0;
             }
         }
     }

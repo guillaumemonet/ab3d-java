@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Doors;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /**
  * A conditioned door must stay shut until its bit is set, and open once it is.
@@ -19,10 +19,10 @@ public final class CondGateCheck {
             Level lv = Level.load(game, name);
             int lockedHeld = 0, lockedOpened = 0, freeOpened = 0, freeStuck = 0;
 
-            for (int which = 0; which < new Frame68k(lv, game).doors.doors.size(); which++) {
+            for (int which = 0; which < new Engine(lv, game).doors.doors.size(); which++) {
                 // a fresh level each time, since the routines patch it in place
                 Level fresh = Level.load(game, name);
-                Frame68k f = new Frame68k(fresh, game);
+                Engine f = new Engine(fresh, game);
                 Doors.Door d = f.doors.doors.get(which);
                 if (d.zone < 0 || d.zone >= fresh.zones.length) {
                     continue;
@@ -46,7 +46,7 @@ public final class CondGateCheck {
                 if (d.conditions != 0) {
                     // now with its own bits set
                     Level again = Level.load(game, name);
-                    Frame68k f2 = new Frame68k(again, game);
+                    Engine f2 = new Engine(again, game);
                     Doors.Door d2 = f2.doors.doors.get(which);
                     if (press(again, f2, d2, d2.conditions)) {
                         lockedOpened += 0;          // expected, counted below
@@ -68,7 +68,7 @@ public final class CondGateCheck {
     }
 
     /** Touches every one of a door's lines for thirty frames. */
-    private static boolean press(Level lv, Frame68k f, Doors.Door d, int conditions) {
+    private static boolean press(Level lv, Engine f, Doors.Door d, int conditions) {
         int start = d.height;
         f.conditions = conditions;
         for (int i = 0; i < 30; i++) {

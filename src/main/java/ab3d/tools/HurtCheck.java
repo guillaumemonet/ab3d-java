@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.Level;
 import ab3d.engine.Obj;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.data.GameObject;
 
 /**
@@ -37,7 +37,7 @@ public final class HurtCheck {
 
     private static void run(GameData game, String name) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         frame.objectHandler.energy = START_ENERGY;
 
         // stand on top of the first enemy the level places: jg.s only wakes what
@@ -112,7 +112,7 @@ public final class HurtCheck {
      */
     private static void projectile(GameData game, String name) throws Exception {
         Level lv = Level.load(game, name);
-        Frame68k frame = new Frame68k(lv, game);
+        Engine frame = new Engine(lv, game);
         frame.objectHandler.energy = START_ENERGY;
 
         int found = -1;

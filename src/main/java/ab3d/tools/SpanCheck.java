@@ -8,7 +8,7 @@ import ab3d.data.Zone;
 import ab3d.engine.EngineState;
 import ab3d.engine.FloorDraw;
 import ab3d.engine.PolyLoop;
-import ab3d.engine.Renderer68k;
+import ab3d.engine.PointRotation;
 
 /**
  * Runs the transcribed floor setup and edge walk over every surface of a level.
@@ -26,7 +26,7 @@ public final class SpanCheck {
         SineTable sine = SineTable.load(game);
 
         EngineState st = new EngineState(lv);
-        Renderer68k rot = new Renderer68k(st);
+        PointRotation rot = new PointRotation(st);
         FloorDraw fd = new FloorDraw(st);
         BinReader g = lv.graphics.data;
 
@@ -55,7 +55,7 @@ public final class SpanCheck {
             for (int a = 0; a < 4096; a += 1024) {
                 st.sinval = sine.sin(a);
                 st.cosval = sine.cos(a);
-                rot.rotateLevelPts(zone.points);
+                rot.rotateLevelPoints(zone.points);
 
                 int off = g.s32(lv.graphics.zoneGraphOffsetsOffset + zi * 8);
                 if (off <= 0 || !g.inRange(off, 4)) {

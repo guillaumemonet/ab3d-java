@@ -3,7 +3,6 @@ package ab3d.engine;
 import ab3d.data.FloorLine;
 import ab3d.data.Level;
 import ab3d.data.Zone;
-import ab3d.m68k.M68k;
 
 /**
  * {@code MoveObject}, transcribed from source/ObjectMove.
@@ -26,13 +25,13 @@ import ab3d.m68k.M68k;
  */
 public final class MoveObject {
 
-    /** {@code move.w #200,QUITOUT}: how many passes before giving up. */
+    /** How many passes before giving up. */
     private static final int QUIT_OUT = 200;
-    /** {@code cmp.w #32,d0}: closer than this and the line is flagged. */
+    /** Closer than this and the line is flagged. */
     private static final int TOUCH = 32;
-    /** The value the four height slots start at, {@code #-65536*256}. */
+    /** A height no room has. */
     private static final int NO_HEIGHT = -65536 * 256;
-    /** {@code cmp.w #4,d7}: slack at each end of a line segment. */
+    /** Slack at each end of a line segment. */
     private static final int SLACK = 4;
     /**
      * Whether a move that lands in no room is thrown away.
@@ -107,12 +106,12 @@ public final class MoveObject {
              stepUp, stepDown, flags, NO_STANDOFF);
     }
 
-    /** {@code move.b PLR1_StoodInTop,StoodInTop}: hand the flag in before a move. */
+    /** Says which storey the mover is on, before a move. */
     public void enterStorey(boolean inTop) {
         stoodInTop = inTop;
     }
 
-    /** {@code move.b #$ff,awayfromwall}: a bullet is a point, and touches walls. */
+    /** A bullet is a point, and touches walls. */
     public static final int NO_STANDOFF = -1;
 
     /**
@@ -127,9 +126,7 @@ public final class MoveObject {
         this.away = awayFromWall;
         this.moveOldY = oldY;
         this.moveNewY = newY;
-        // move.b PLR1_StoodInTop,StoodInTop before the call and
-        // move.b StoodInTop,PLR1_StoodInTop after it: the flag is carried in and
-        // out, and only a crossing changes it. Without seeding it, a move that
+        // stoodInTop is carried in and out, and only a crossing changes it. Without seeding it, a move that
         // crosses nothing reports whatever the last crossing anywhere left.
         x = newX;
         z = newZ;
@@ -138,7 +135,6 @@ public final class MoveObject {
         passes = 0;
         roomPath.clear();
 
-        // tst.w xdiff / tst.w zdiff / rts
         if (newX == oldX && newZ == oldZ) {
             return;
         }
@@ -151,7 +147,7 @@ public final class MoveObject {
             }
             Zone room = lv.zone(zone);
 
-            for (int e : room.exitLines) {          // checkwalls
+            for (int e : room.exitLines) {
                 if (e < 0 || e >= lv.floorLines.length) {
                     continue;
                 }
@@ -162,7 +158,7 @@ public final class MoveObject {
                 int to = fl.toZone;
                 if (to >= 0 && to < lv.zones.length) {
                     Zone t = lv.zone(to);
-                    lowerFloor = t.floorHeight;     // ToZoneFloor(a4)
+                    lowerFloor = t.floorHeight;
                     lowerRoof = t.roofHeight;
                     upperFloor = t.upperFloorHeight;
                     upperRoof = t.upperRoofHeight;
@@ -170,85 +166,85 @@ public final class MoveObject {
 
                 // The cross product of the move against the line, with the
                 // line fattened by the mover's own standoff
-                int a4 = standoffX(fl);
-                int a6 = standoffZ(fl);
-                int d0 = M68k.w(M68k.w(x - fl.x1) - a4);
-                int d1 = M68k.w(M68k.w(z - fl.z1) - a6);
-                int d2 = M68k.w(M68k.w(fl.dx - a4) - a6);
-                int d5 = M68k.w(M68k.w(fl.dz + a4) - a6);
-                int cross = M68k.muls(d5, d0) - M68k.muls(d2, d1);
-                int len = M68k.w(fl.length + extLen);
+                int offX = standoffX(fl);
+                int offZ = standoffZ(fl);
+                int relX = (short) (x - fl.x1 - offX);
+                int relZ = (short) (z - fl.z1 - offZ);
+                int lineX = (short) (fl.dx - offX - offZ);
+                int lineZ = (short) (fl.dz + offX - offZ);
+                int cross = Fixed.mul(lineZ, relX) - Fixed.mul(lineX, relZ);
+                int len = (short) (fl.length + extLen);
                 if (len == 0) {
                     continue;
                 }
 
                 if (cross > 0) {
                     // Inside: near enough to touch, but never blocked
-                    int d = M68k.w(M68k.divsInto(cross, len));
-                    if (d < TOUCH) {
+                    int near = Fixed.divide(cross, len);
+                    if (near < TOUCH) {
                         flag(fl, flags);
                     }
-                    continue;                        // oknothitwall
+                    continue;
                 }
 
                 beyond++;
-                // chkhttt: past the line, so the height decides
-                int d7 = M68k.w(M68k.divsInto(cross, len));
-                int otherCross = M68k.muls(d5, M68k.w(M68k.w(oldX - fl.x1) - a4))
-                               - M68k.muls(d2, M68k.w(M68k.w(oldZ - fl.z1) - a6));
-                int otherD = M68k.w(M68k.divsInto(otherCross, len));
-                int span = M68k.w(otherD - d7);
+                // past the line, so the height decides
+                int past = Fixed.divide(cross, len);
+                int oldCross = Fixed.mul(lineZ, oldX - fl.x1 - offX)
+                               - Fixed.mul(lineX, oldZ - fl.z1 - offZ);
+                int before = Fixed.divide(oldCross, len);
+                int span = (short) (before - past);
                 if (span <= 0) {
-                    span = 1;                        // .ohbugger
+                    span = 1;
                 }
 
                 int dy = newY - oldY;
-                int cross1 = dy;
+                int crossY = dy;
                 if (dy != 0) {
-                    cross1 = M68k.muls(M68k.w(M68k.divsInto(dy, span)), d7);
+                    crossY = Fixed.mul(Fixed.divide(dy, span), past);
                 }
-                cross1 += newY;                      // height at the crossing
-                int d6 = cross1 + thingHeight - stepUp;
+                crossY += newY;                      // height at the crossing
+                int feet = crossY + thingHeight - stepUp;
 
                 boolean hit;
-                if (d6 >= lowerFloor) {              // bge .yeshit
+                if (feet >= lowerFloor) {
                     hit = true;
-                } else if (cross1 > lowerRoof) {     // bgt oknothitwall
+                } else if (crossY > lowerRoof) {
                     hit = false;
-                } else if (cross1 < upperRoof) {     // blt .yeshit
+                } else if (crossY < upperRoof) {
                     hit = true;
                 } else {
-                    hit = d6 >= upperFloor;          // blt oknothitwall
+                    hit = feet >= upperFloor;
                 }
                 if (!hit) {
                     byHeight++;
                     continue;
                 }
 
-                // .calcalong: put the point back on the line
-                int px = M68k.w(-M68k.w(M68k.divsInto(M68k.muls(d7, d5), len)) + x);
-                int pz = M68k.w(M68k.w(M68k.divsInto(M68k.muls(d7, d2), len)) + z);
+                // put the point back on the line
+                int px = (short) (-Fixed.divide(Fixed.mul(past, lineZ), len) + x);
+                int pz = (short) (Fixed.divide(Fixed.mul(past, lineX), len) + z);
 
-                // othercheck: only if that point is actually on the segment
-                int rx = M68k.w(px - fl.x1);
-                int rz = M68k.w(pz - fl.z1);
-                if (!onSegment(rx, rz, d2, d5)) {
+                // only if that point is actually on the segment
+                int rx = (short) (px - fl.x1);
+                int rz = (short) (pz - fl.z1);
+                if (!onSegment(rx, rz, lineX, lineZ)) {
                     bySegment++;
-                    continue;                        // oknothitwall
+                    continue;
                 }
 
                 slid++;
-                x = px;                              // hitthewall
+                x = px;
                 z = pz;
                 flag(fl, flags);
                 hitWall = true;
             }
 
-            // nomorewalls: the second pass, over the whole list this time
+            // the second pass, over the whole list this time
             otherWalls(room, oldX, oldZ, newY, extLen, thingHeight, stepUp,
                        stepDown, flags);
 
-            // gobackanddoitallagain is reached only after the point has crossed
+            // the pass is run again only after the point has crossed
             // into a new room -- the wall pass over one room runs once. Repeating
             // it while anything moved makes the slides chase each other instead
             // of settling, and the point drifts out of the room entirely.
@@ -262,7 +258,7 @@ public final class MoveObject {
                 return;
             }
             zone = next;
-            roomPath.add(next);                  // move.w (a3),(a0)+
+            roomPath.add(next);
         }
         settle(fromZone, oldX, oldZ);
     }
@@ -302,7 +298,7 @@ public final class MoveObject {
     private void otherWalls(Zone room, int oldX, int oldZ, int newY, int extLen,
                             int thingHeight, int stepUp, int stepDown, int flags) {
         if (extLen == 0) {
-            return;                              // tst.w extlen / beq
+            return;
         }
         for (int e : room.allExitLines) {
             if (e < 0 || e >= lv.floorLines.length) {
@@ -313,62 +309,59 @@ public final class MoveObject {
             p2seen++;
             if (!blocks(fl, newY, thingHeight, stepUp, stepDown)) {
                 p2open++;
-                continue;                        // bra checkotherwalls
+                continue;
             }
 
-            // the same standoff the first pass uses -- this pass shears the
-            // line by a4 and a6 exactly as thisisawall2 does, and leaving it out
-            // here undoes what the first pass did
-            int a4 = standoffX(fl);
-            int a6 = standoffZ(fl);
-            int dxl = M68k.w(M68k.w(fl.dx - a4) - a6);
-            int dzl = M68k.w(M68k.w(fl.dz + a4) - a6);
+            // the same standoff the first pass uses: leaving it out here undoes what the first pass did
+            int offX = standoffX(fl);
+            int offZ = standoffZ(fl);
+            int lineX = (short) (fl.dx - offX - offZ);
+            int lineZ = (short) (fl.dz + offX - offZ);
 
-            // The end point must be strictly past the line: bge .oknothitwall
-            int cross = M68k.muls(dzl, M68k.w(M68k.w(x - fl.x1) - a4))
-                      - M68k.muls(dxl, M68k.w(M68k.w(z - fl.z1) - a6));
+            // The end point must be strictly past the line
+            int cross = Fixed.mul(lineZ, x - fl.x1 - offX)
+                      - Fixed.mul(lineX, z - fl.z1 - offZ);
             if (cross >= 0) {
                 p2notPast++;
                 continue;
             }
-            int d7 = cross;
 
             // Does the path actually cross the segment? The numerator and
             // denominator of the crossing parameter, which must lie in [0,1].
-            int g = M68k.w(x - oldX);
-            int h = M68k.w(z - oldZ);
-            int ea = M68k.w(oldX - fl.x1);
-            int bf = M68k.w(fl.z1 - oldZ);
-            long num = (long) M68k.muls(h, ea) + M68k.muls(g, bf);
-            long den = (long) M68k.muls(h, dxl) - M68k.muls(g, dzl);
+            int moveX = (short) (x - oldX);
+            int moveZ = (short) (z - oldZ);
+            int fromX = (short) (oldX - fl.x1);
+            int fromZ = (short) (fl.z1 - oldZ);
+            long num = (long) Fixed.mul(moveZ, fromX) + Fixed.mul(moveX, fromZ);
+            long den = (long) Fixed.mul(moveZ, lineX) - Fixed.mul(moveX, lineZ);
             if (den == 0) {
                 p2noStraddle++;
                 continue;
             }
-            if (den > 0) {                       // .botpos
+            if (den > 0) {
                 if (num < 0 || den < num) {
                     p2noStraddle++;
                     continue;
                 }
-            } else {                             // .botneg
+            } else {
                 if (num > 0 || den > num) {
                     p2noStraddle++;
                     continue;
                 }
             }
 
-            // .mighthit: the point on the wall, pulled back three units
-            int len = M68k.w(fl.length + extLen);
+            // the point on the wall, pulled back three units
+            int len = (short) (fl.length + extLen);
             if (len == 0) {
                 continue;
             }
-            int d = M68k.w(M68k.w(M68k.divsInto(d7, len)) - 3);
-            int px = M68k.w(-M68k.w(M68k.divsInto(M68k.muls(d, dzl), len)) + x);
-            int pz = M68k.w(M68k.w(M68k.divsInto(M68k.muls(d, dxl), len)) + z);
+            int back = (short) (Fixed.divide(cross, len) - 3);
+            int px = (short) (-Fixed.divide(Fixed.mul(back, lineZ), len) + x);
+            int pz = (short) (Fixed.divide(Fixed.mul(back, lineX), len) + z);
 
-            // The old position had to be on the inside: blt .oknothitwall
-            int oldCross = M68k.muls(dzl, M68k.w(oldX - fl.x1))
-                         - M68k.muls(dxl, M68k.w(oldZ - fl.z1));
+            // The old position had to be on the inside
+            int oldCross = Fixed.mul(lineZ, oldX - fl.x1)
+                         - Fixed.mul(lineX, oldZ - fl.z1);
             if (oldCross < 0) {
                 p2oldOutside++;
                 continue;
@@ -376,7 +369,7 @@ public final class MoveObject {
 
             p2slid++;
             slid++;
-            x = px;                              // .hitthewall
+            x = px;
             z = pz;
             flag(fl, flags);
             hitWall = true;
@@ -396,7 +389,7 @@ public final class MoveObject {
                            int stepUp, int stepDown) {
         int to = fl.toZone;
         if (to < 0 || to >= lv.zones.length) {
-            return true;                         // blt .thisisawall2: solid
+            return true;
         }
         Zone t = lv.zone(to);
         if (!barred(newY, thingHeight, stepUp, stepDown,
@@ -411,17 +404,17 @@ public final class MoveObject {
     private static boolean barred(int newY, int thingHeight, int stepUp,
                                   int stepDown, int floor, int roof) {
         if (floor - roof <= thingHeight) {
-            return true;                         // ble: no room to stand
+            return true;
         }
-        int d1 = newY + thingHeight - floor;
-        if (d1 > 0) {                            // bgt .chkstepup
-            if (d1 >= stepUp) {
+        int step = newY + thingHeight - floor;
+        if (step > 0) {
+            if (step >= stepUp) {
                 return true;                     // too far up
             }
-        } else if (-d1 >= stepDown) {
+        } else if (-step >= stepDown) {
             return true;                         // too far down
         }
-        return newY - roof < 0;                  // blt: head through the roof
+        return newY - roof < 0;
     }
 
     /**
@@ -435,18 +428,18 @@ public final class MoveObject {
         int az = Math.abs(dz);
         if (az > ax) {
             if (rz > 0) {
-                int lim = M68k.w(dz);
-                return lim >= -SLACK && rz <= M68k.w(lim + SLACK);
+                int lim = (short) dz;
+                return lim >= -SLACK && rz <= (short) (lim + SLACK);
             }
-            int lim = M68k.w(dz);
-            return lim <= SLACK && rz >= M68k.w(lim - SLACK);
+            int lim = (short) dz;
+            return lim <= SLACK && rz >= (short) (lim - SLACK);
         }
         if (rx > 0) {
-            int lim = M68k.w(dx);
-            return lim >= -SLACK && rx <= M68k.w(lim + SLACK);
+            int lim = (short) dx;
+            return lim >= -SLACK && rx <= (short) (lim + SLACK);
         }
-        int lim = M68k.w(dx);
-        return lim <= SLACK && rx >= M68k.w(lim - SLACK);
+        int lim = (short) dx;
+        return lim <= SLACK && rx >= (short) (lim - SLACK);
     }
 
     /**
@@ -466,54 +459,52 @@ public final class MoveObject {
      */
     private int crossedInto(int from, int oldX, int oldZ) {
         Zone room = lv.zone(from);
-        int g = M68k.w(x - oldX);
-        int h = M68k.w(z - oldZ);
+        int g = (short) (x - oldX);
+        int h = (short) (z - oldZ);
         for (int e : room.exitLines) {
             if (e < 0 || e >= lv.floorLines.length) {
                 continue;
             }
             FloorLine fl = lv.floorLine(e);
             if (fl.toZone < 0 || fl.toZone >= lv.zones.length) {
-                continue;                        // tst.w 8(a2) / blt
+                continue;
             }
-            int dxl = M68k.w(fl.dx);
-            int dzl = M68k.w(fl.dz);
+            int dxl = (short) fl.dx;
+            int dzl = (short) fl.dz;
 
-            // okthebottom: is the end point past the line?
-            int cross = M68k.muls(dzl, M68k.w(x - fl.x1))
-                      - M68k.muls(dxl, M68k.w(z - fl.z1));
+            // is the end point past the line?
+            int cross = Fixed.mul(dzl, x - fl.x1)
+                      - Fixed.mul(dxl, z - fl.z1);
             if (cross >= 0) {
-                continue;                        // bge StillSameSide
+                continue;
             }
 
-            // checkifcrossed: the two ends must straddle the path
-            long first = (long) M68k.muls(M68k.w(fl.x1 - oldX), h)
-                       - M68k.muls(M68k.w(fl.z1 - oldZ), g);
+            // the two ends must straddle the path
+            long first = (long) Fixed.mul(fl.x1 - oldX, h)
+                       - Fixed.mul(fl.z1 - oldZ, g);
             if (first > 0) {
-                continue;                        // bgt StillSameSide
+                continue;
             }
-            long second = (long) M68k.muls(M68k.w(M68k.w(fl.x1 + dxl) - oldX), h)
-                        - M68k.muls(M68k.w(M68k.w(fl.z1 + dzl) - oldZ), g);
+            long second = (long) Fixed.mul(fl.x1 + dxl - oldX, h)
+                        - Fixed.mul(fl.z1 + dzl - oldZ, g);
             if (second < 0) {
-                continue;                        // blt StillSameSide
+                continue;
             }
             // Find height at crossing point.
             //
             // The original interpolates: it divides the cross product at each
             // end by the line's length, takes the difference as a span, and
-            // moves the height that far along it. But the block reads
-            // {@code sub.w a4,d0} for the old end, and a4 has been the pointer
-            // to the destination zone since the top of the loop -- the address
-            // registers are never put back between. So the span it divides by is
-            // built from the low word of an address, and the term that scales
+            // moves the height that far along it. But for the old end it
+            // subtracts what it takes for the standoff and is by then a pointer
+            // to the destination zone. So the span it divides by is built from
+            // the low half of an address, and the term that scales
             // the height by it is not a number anyone chose. What it degenerates
             // to is the height at the end of the move, which is what is used
             // here; the oddity is recorded rather than reproduced, because
             // reproducing it would mean reproducing where the level data
             // happened to be loaded.
             //
-            // cmp.l LowerRoofHeight,d4 / slt StoodInTop: above the roof of the
-            // room being entered means the upper storey of it.
+            // Above the roof of the room being entered means the upper storey of it.
             Zone dest = lv.zone(fl.toZone);
             stoodInTop = moveNewY < dest.roofHeight;
             return fl.toZone;
@@ -539,11 +530,11 @@ public final class MoveObject {
      * masonry.
      */
     private int standoffX(FloorLine fl) {
-        return away < 0 ? 0 : M68k.w(fl.ox << away);
+        return away < 0 ? 0 : (short) (fl.ox << away);
     }
 
     private int standoffZ(FloorLine fl) {
-        return away < 0 ? 0 : M68k.w(fl.oz << away);
+        return away < 0 ? 0 : (short) (fl.oz << away);
     }
 
     /** {@code awayfromwall}, for the move being resolved. */
@@ -571,7 +562,7 @@ public final class MoveObject {
     /** How many rooms a single step may pass through. */
     private static final int MAX_CROSSINGS = 16;
 
-    /** {@code move.w wallflags,d0 / or.w d0,14(a2)}. */
+    /** Leaves the mover's mark on a line, for the doors and lifts to find. */
     private void flag(FloorLine fl, int flags) {
         int at = fl.offset + 14;
         lv.data.setS16(at, lv.data.s16(at) | flags);

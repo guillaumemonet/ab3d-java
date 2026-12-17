@@ -109,15 +109,15 @@ public final class BrightAnim {
      */
     public int resolvePoint(int word) {
         if ((byte) word < 0) {
-            return (byte) word;                // tst.b d2 / blt .justbright
+            return (byte) word;
         }
-        int d3 = (word >> 8) & 0xff;
-        if (d3 == 0) {
-            return (byte) word;                // tst.b d3 / beq .justbright
+        int animation = (word >> 8) & 0xff;
+        if (animation == 0) {
+            return (byte) word;
         }
-        int weight = ((d3 >> 4) & 0xf) + 1;    // lsr.w #4,d4 / add.w #1,d4
-        int which = d3 & 0xf;                  // and.w #$f,d3
-        int own = (byte) word;                 // ext.w d2
+        int weight = ((animation >> 4) & 0xf) + 1;
+        int which = animation & 0xf;
+        int own = (byte) word;
         int anim = value(which);
         int step = ((anim - own) * weight) >> 4;
         return (byte) (own + step);

@@ -1,16 +1,13 @@
 package ab3d.engine;
 
 import ab3d.data.Level;
-import ab3d.m68k.M68k;
 
 /**
- * The engine's global state and working buffers, laid out as the assembly lays
- * them out.
+ * What the parts of the engine share while a frame is drawn: the viewpoint, the
+ * points turned to face it, the clips in force and the picture itself.
  *
- * Names are the ones the sources use, so a routine can be read side by side with
- * source/master.s. Sizes follow the originals: a {@code Rotated} entry is eight
- * bytes, an {@code OnScreen} entry two, and the view buffer advances
- * {@code 104*4} bytes per row.
+ * Names are the ones the original's sources use, so that a routine can be read
+ * side by side with them, and the picture keeps the original's row layout.
  */
 public final class EngineState {
 
@@ -96,17 +93,16 @@ public final class EngineState {
     public boolean doUpper;
 
     /**
-     * Recomputes the two derived eye heights, as {@code DrawDisplay} does:
-     * {@code move.l yoff,d0 / asr.l #8,d0}, then {@code d0 & 63} for walls and
-     * {@code d0 << 2} for floors.
+     * Recomputes the two derived eye heights, as {@code DrawDisplay} does: the
+     * eye height over 256, biased and wrapped for walls, times four for floors.
      */
     public void deriveYoffs() {
-        int d0 = yoff >> 8;                  // asr.l #8,d0
-        // jg.s: add.w #256-32,d1 / and.w #255,d1. master.s masks with 63 and has
-        // no bias, which offsets every wall texture vertically and wraps it four
+        int eye = yoff >> 8;
+        // jg.s biases by 224 and wraps at 256. master.s masks with 63 and has no
+        // bias, which offsets every wall texture vertically and wraps it four
         // times as often.
-        wallYoff = M68k.w(d0 + 256 - 32) & 255;
-        floorYoff = (short) (d0 << 2);       // asl.w #2,d0
+        wallYoff = (eye + 256 - 32) & 255;
+        floorYoff = (short) (eye << 2);
     }
 
     /** {@code leftclip} / {@code rightclip}: the columns drawing is confined to. */
@@ -117,12 +113,11 @@ public final class EngineState {
     // ---- per-frame buffers -------------------------------------------------
 
     /**
-     * {@code Rotated}, eight bytes per point. The first long is the rotated X
-     * already scaled by 128 and wobbled; the second is the depth, stored swapped
-     * so its low word is what the drawing routines read at offset 6.
+     * {@code Rotated}: each point in the viewer's frame. The X is already scaled
+     * by 128 and wobbled; the depth is in half units.
      */
     public final int[] rotatedX;
-    public final int[] rotatedZ;
+    public final short[] rotatedDepth;
 
     /** {@code OnScreen}, one word per point: the projected column. */
     public final short[] onScreen;
@@ -147,7 +142,7 @@ public final class EngineState {
     public EngineState(Level level) {
         this.level = level;
         this.rotatedX = new int[level.numPoints];
-        this.rotatedZ = new int[level.numPoints];
+        this.rotatedDepth = new short[level.numPoints];
         this.onScreen = new short[level.numPoints];
         int objPts = level.objectPointX.length;
         this.objRotX = new short[objPts];
@@ -157,9 +152,9 @@ public final class EngineState {
         this.screen = new short[ROW_WORDS * VIEW_ROWS];
     }
 
-    /** Depth of a rotated point: the word the routines read at {@code 6(a1,d7*8)}. */
+    /** Depth of a rotated point. */
     public int depth(int point) {
-        return (short) rotatedZ[point];
+        return rotatedDepth[point];
     }
 
     /** Index of the first word of a screen row. */

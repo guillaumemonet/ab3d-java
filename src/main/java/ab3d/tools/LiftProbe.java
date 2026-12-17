@@ -2,7 +2,7 @@ package ab3d.tools;
 
 import ab3d.data.GameData;
 import ab3d.data.Level;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 import ab3d.engine.Lifts;
 
 /** Runs a lift through a cycle and shows the zone floor following it. */
@@ -13,7 +13,7 @@ public final class LiftProbe {
         for (String name : args.length > 0 ? args
                 : new String[]{"level_a", "level_c", "level_d"}) {
             Level lv = Level.load(game, name);
-            Frame68k f = new Frame68k(lv, game);
+            Engine f = new Engine(lv, game);
             System.out.printf("%s: %d lifts%n", name, f.lifts.lifts.size());
             if (f.lifts.lifts.isEmpty()) {
                 continue;

@@ -3,7 +3,7 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.GameObject;
 import ab3d.data.Level;
-import ab3d.engine.Frame68k;
+import ab3d.engine.Engine;
 
 /**
  * Do the models actually reach the screen?
@@ -31,7 +31,7 @@ public final class PolyDrawCheck {
 
         for (String name : game.diskLevels()) {
             Level lv = Level.load(game, name);
-            Frame68k frame = new Frame68k(lv, game);
+            Engine frame = new Engine(lv, game);
             if (frame.poly == null) {
                 System.out.println("no model renderer: no models in this build");
                 return;
