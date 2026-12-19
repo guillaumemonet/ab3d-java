@@ -295,6 +295,11 @@ that clash with their neighbours.
   grenade whose time was up vanished instead of going off. Instant guns now burst
   where they hit, explosions throw their fireballs and light the rooms, walls
   stop them, and enemy shots lead the player. `CombatCheck` watches all of it.
+- **Red aliens that never bit and could not be aimed at.** The list of rooms seen
+  from a room was read through the wrong table, so an enemy saw the player only
+  from the same room, and what has not seen the player neither attacks nor is
+  aimed at. And three tests in `MoveObject` forgot the standoff, so the end of
+  every wall reached too far and caught whatever came through the doorway.
 - **Jerky movement.** The game advances fifty times a second, the screen shows
   sixty: one frame in six did not move. The display now places the eye between
   the last two ticks; everything that decides something keeps the tick

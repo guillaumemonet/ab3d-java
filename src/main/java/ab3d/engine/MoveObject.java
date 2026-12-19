@@ -262,8 +262,8 @@ public final class MoveObject {
                 int pz = (short) (Fixed.divide(Fixed.mul(past, lineX), len) + z);
 
                 // only if that point is actually on the segment
-                int rx = (short) (px - fl.x1);
-                int rz = (short) (pz - fl.z1);
+                int rx = (short) (px - fl.x1 - offX);
+                int rz = (short) (pz - fl.z1 - offZ);
                 if (!onSegment(rx, rz, lineX, lineZ)) {
                     bySegment++;
                     continue;
@@ -367,8 +367,12 @@ public final class MoveObject {
             // denominator of the crossing parameter, which must lie in [0,1].
             int moveX = (short) (x - oldX);
             int moveZ = (short) (z - oldZ);
-            int fromX = (short) (oldX - fl.x1);
-            int fromZ = (short) (fl.z1 - oldZ);
+            // Measured from the line as it has been moved, like everything else
+            // here: from the bare one, the end of every wall would reach out a
+            // standoff too far and catch whatever walks through the doorway
+            // beside it.
+            int fromX = (short) (oldX - fl.x1 - offX);
+            int fromZ = (short) (fl.z1 + offZ - oldZ);
             long num = (long) Fixed.mul(moveZ, fromX) + Fixed.mul(moveX, fromZ);
             long den = (long) Fixed.mul(moveZ, lineX) - Fixed.mul(moveX, lineZ);
             if (den == 0) {
@@ -397,8 +401,8 @@ public final class MoveObject {
             int pz = (short) (Fixed.divide(Fixed.mul(back, lineX), len) + z);
 
             // The old position had to be on the inside
-            int oldCross = Fixed.mul(lineZ, oldX - fl.x1)
-                         - Fixed.mul(lineX, oldZ - fl.z1);
+            int oldCross = Fixed.mul(lineZ, oldX - fl.x1 - offX)
+                         - Fixed.mul(lineX, oldZ - fl.z1 - offZ);
             if (oldCross < 0) {
                 p2oldOutside++;
                 continue;

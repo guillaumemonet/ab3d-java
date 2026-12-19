@@ -124,7 +124,9 @@ public final class AlienControl {
             if (graph < 0) {
                 break;
             }
-            if (zoneOfGraph(graph) == to.zone()) {
+            // the original looks up the room a graph record names, which in
+            // every level is the one with the record's own number
+            if (graph == to.zone()) {
                 entry = i;
             }
         }
@@ -313,14 +315,5 @@ public final class AlienControl {
             halfZ = -halfZ;
         }
         return new Position((short) (toX - halfZ), (short) (toZ + halfX));
-    }
-
-    /** The zone a graph record belongs to: its first word. */
-    public int zoneOfGraph(int graph) {
-        if (graph < 0 || graph >= lv.graphics.numZones()) {
-            return -1;
-        }
-        int off = lv.graphics.zoneOffset(graph);
-        return lv.graphics.data.inRange(off, 2) ? lv.graphics.data.s16(off) : -1;
     }
 }

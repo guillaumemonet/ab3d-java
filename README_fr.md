@@ -337,6 +337,12 @@ armes instantanées marquent désormais leur impact, les explosions projettent l
 boules de feu et éclairent les salles, les murs les arrêtent, et les ennemis visent
 devant le joueur. `CombatCheck` surveille tout cela.
 
+Enfin, les aliens rouges ne mordaient pas et échappaient à la visée : la liste des
+salles visibles était lue dans la mauvaise table, un ennemi ne voyait donc le joueur
+que depuis la même salle, et ce qui n'a pas vu le joueur n'attaque pas et n'est pas
+visé. Et trois tests de `MoveObject` oubliaient l'écart au mur : le bout de chaque
+mur dépassait et accrochait ce qui passait la porte voisine.
+
 ## Ce qui manque
 
 Le mode deux joueurs, et le grand alien laid (`BigUglyAlien.s`), inclus mais

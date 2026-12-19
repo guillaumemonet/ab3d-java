@@ -33,6 +33,8 @@ public final class CombatCheck {
         enemies(game);
         grenades(game);
         blasts(game);
+        sight(game);
+        nextDoor(game);
         seen(game, 1);
         seen(game, 3);
         if (wrong) {
@@ -285,6 +287,133 @@ public final class CombatCheck {
         say(flying > before && burst > before + 5, "resolution %d: %d sprites in view, "
             + "%d with a rocket in flight, %d as it goes off", resolution, before,
             flying, burst);
+    }
+
+    private static boolean inside(Level lv, int zone, int x, int z) {
+        for (int e : lv.zone(zone).exitLines) {
+            if (e >= 0 && e < lv.floorLines.length) {
+                ab3d.data.FloorLine f = lv.floorLine(e);
+                if ((long) f.dz * (x - f.x1) - (long) f.dx * (z - f.z1) < 0) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    /** A way from one room into the next: just inside each, across one opening. */
+    private record Doorway(int from, int to, int x, int z, int farX, int farZ) {}
+
+    /** Openings wide, high and level enough for anybody to look and walk through. */
+    private static java.util.List<Doorway> doorways(Level lv, int back) {
+        java.util.List<Doorway> out = new java.util.ArrayList<>();
+        for (int i = 0; i < lv.zones.length; i++) {
+            ab3d.data.Zone room = lv.zone(i);
+            for (int e : room.exitLines) {
+                if (e < 0 || e >= lv.floorLines.length) {
+                    continue;
+                }
+                ab3d.data.FloorLine f = lv.floorLine(e);
+                if (f.toZone < 0 || f.toZone >= lv.zones.length || f.length < 150) {
+                    continue;
+                }
+                ab3d.data.Zone next = lv.zone(f.toZone);
+                if (next.floorHeight != room.floorHeight
+                        || room.floorHeight - room.roofHeight < 128 * 160
+                        || next.floorHeight - next.roofHeight < 128 * 160) {
+                    continue;
+                }
+                int mx = f.x1 + f.dx / 2, mz = f.z1 + f.dz / 2;
+                int bx = f.dz * back / f.length, bz = -f.dx * back / f.length;
+                if (inside(lv, i, mx + bx, mz + bz)
+                        && inside(lv, f.toZone, mx - bx, mz - bz)) {
+                    out.add(new Doorway(i, f.toZone, mx + bx, mz + bz, mx - bx, mz - bz));
+                }
+            }
+        }
+        return out;
+    }
+
+    /** Two people either side of an open doorway have to see each other. */
+    private static void sight(GameData game) throws Exception {
+        int looked = 0, seen = 0;
+        for (char c = 'a'; c <= 'p'; c++) {
+            Level lv = Level.load(game, "level_" + c);
+            AlienControl alien = new AlienControl(lv, SineTable.load(game));
+            for (Doorway d : doorways(lv, 60)) {
+                int height = (lv.zone(d.from()).floorHeight >> 7) - 60;
+                looked++;
+                if (alien.canItBeSeen(
+                        new AlienControl.Spot(d.from(), false, d.x(), d.z(), height),
+                        new AlienControl.Spot(d.to(), false, d.farX(), d.farZ(), height))) {
+                    seen++;
+                }
+            }
+        }
+        say(looked > 0 && seen > looked * 9 / 10,
+            "%d open doorways, seen through %d", looked, seen);
+    }
+
+    /** A red alien in the next room has to come and bite, and can be shot. */
+    private static void nextDoor(GameData game) throws Exception {
+        int tried = 0, bitten = 0, aimed = 0;
+        for (char c = 'a'; c <= 'p'; c++) {
+            Level plain = Level.load(game, "level_" + c);
+            java.util.List<Doorway> ways = doorways(plain, 120);
+            for (int w = 0; w < ways.size(); w += Math.max(1, ways.size() / 6)) {
+                Doorway d = ways.get(w);
+                for (int shooting = 0; shooting < 2; shooting++) {
+                    Level lv = Level.load(game, "level_" + c);
+                    int base = -1;
+                    for (int i = 0; i < lv.objects.size(); i++) {
+                        int at = lv.ptrObjects + i * GameObject.SIZE;
+                        if (at == lv.ptrPlr1Obj || lv.data.s16(at + Obj.ZONE) < 0) {
+                            continue;
+                        }
+                        if (base < 0 && lv.data.u8(at + Obj.TYPE) == Enemy.NASTY.type()) {
+                            base = at;
+                        } else {
+                            lv.data.setS16(at + Obj.ZONE, -1);
+                        }
+                    }
+                    if (base < 0) {
+                        break;
+                    }
+                    int pt = lv.data.s16(base + Obj.POINT);
+                    lv.objectPointX[pt] = d.farX();
+                    lv.objectPointZ[pt] = d.farZ();
+                    lv.data.setS16(base + Obj.ZONE, d.to());
+                    lv.data.setU8(base + Obj.IN_TOP, 0);
+                    int floor = lv.zone(d.from()).floorHeight;
+                    lv.data.setS16(base + Obj.HEIGHT, (floor >> 7) - 40);
+                    int lives = lv.data.u8(base + Obj.NUM_LIVES);
+                    Engine e = new Engine(lv, game);
+                    e.gunSelected = 0;
+                    e.gunData.setWord(0, GunData.AMMO, GunData.AMMO_MAX);
+                    for (int pass = 0; pass < 150; pass++) {
+                        int angle = (int) Math.round(Math.atan2(
+                                lv.objectPointX[pt] - d.x(), lv.objectPointZ[pt] - d.z())
+                                / (2 * Math.PI) * SineTable.FULL) & (SineTable.FULL - 1);
+                        e.startPass(PASS);
+                        e.firePlayer(shooting == 1, shooting == 1, PASS, d.x(), d.z(),
+                                     floor - Player.EYE_HEIGHT, Player.EYE_HEIGHT, angle,
+                                     d.from(), false);
+                        e.updateObjects(d.from(), d.x(), d.z(), floor - Player.EYE_HEIGHT,
+                                        false, PASS, angle);
+                        e.armObjects(d.from());
+                    }
+                    if (shooting == 0) {
+                        tried++;
+                        bitten += e.enemies.bites > 0 ? 1 : 0;
+                    } else {
+                        aimed += lv.data.s8(base + Obj.NUM_LIVES) < lives ? 1 : 0;
+                    }
+                }
+            }
+        }
+        say(tried > 0 && bitten > tried * 8 / 10 && aimed > tried * 8 / 10,
+            "%d red aliens next door: %d came and bit, %d could be shot", tried,
+            bitten, aimed);
     }
 
     private CombatCheck() {}
