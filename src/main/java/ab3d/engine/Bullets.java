@@ -231,7 +231,12 @@ public final class Bullets {
     /**
      * Follows a straight line until it meets a wall, and bursts there.
      *
-     * @param stepX how far each step goes; the line itself has no end
+     * Each step starts where the last one stopped and goes as far as the last
+     * one really went: a step that slid along a wall carries on along it. Only
+     * a wall ends the line, and the burst is left at the height the line met
+     * it, without looking at the zone's floor or roof.
+     *
+     * @param stepX how far the first step goes; the line itself has no end
      */
     public void shootWall(int shot, int zone, boolean inTop, int x, int z, int y,
                           int stepX, int stepZ, int stepY) {
@@ -246,18 +251,18 @@ public final class Bullets {
             mover.move(zone, x, z, toX, toZ, y, toY, 0, 0, STEP_UP, STEP_DOWN,
                        WALL_FLAGS, MoveObject.NO_STANDOFF);
             zone = mover.zone;
-            if (mover.hitWall || mover.x != toX || mover.z != toZ) {
-                ab3d.data.Zone room = lv.zone(zone);
-                boolean top = mover.stoodInTop;
-                int height = Math.max(top ? room.upperRoofHeight : room.roofHeight,
-                        Math.min(top ? room.upperFloorHeight : room.floorHeight,
-                                 mover.hitHeight));
-                puff(shot, mover.x, mover.z, height, zone, top);
+            if (mover.hitWall) {
+                puff(shot, mover.x, mover.z, mover.hitHeight, zone, mover.stoodInTop);
                 return;
             }
-            x = toX;
-            z = toZ;
+            stepX = (short) (mover.x - x);             // what was really covered
+            stepZ = (short) (mover.z - z);
+            x = mover.x;
+            z = mover.z;
             y = toY;
+            if (stepX == 0 && stepZ == 0) {
+                return;                                // stuck short of any wall
+            }
         }
     }
 

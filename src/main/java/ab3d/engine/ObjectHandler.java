@@ -359,6 +359,18 @@ public final class ObjectHandler {
         if (guns == null) {
             return;
         }
+        ammoForPlayer1(o, base, playerZone, px, pz, playerInTop);
+        // The same test follows for the second player, played or not: on the ground floor, the
+        // clip is then put sixteen above the floor instead of thirty-two -- that is the height it
+        // keeps, the second write coming last. A clip already taken has no zone left to stand in.
+        int zone = lv.data.s16(base + IN_PLAY_ZONE);
+        if (lv.data.u8(base + OBJ_IN_TOP) == 0 && zone >= 0 && zone < lv.zones.length) {
+            lv.data.setS16(base + 4, (short) ((lv.zone(zone).floorHeight >> 7) - 16));
+        }
+    }
+
+    private void ammoForPlayer1(GameObject o, int base, int playerZone, int px, int pz,
+                                boolean playerInTop) {
         // The routine opens on its own graphic, before any test: a clip is
         // fifteen by fifteen whatever the level file said, and which box it
         // draws comes from AMGR, indexed by the gun it feeds.

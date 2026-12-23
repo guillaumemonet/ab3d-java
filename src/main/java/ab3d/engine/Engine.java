@@ -195,6 +195,7 @@ public final class Engine {
                                    this.alienControl);
         this.objectHandler.bullets = this.bullets;
         this.bullets.rand = this.rand;
+        this.shot.rand = this.rand;
         this.objectHandler.gunData = this.gunData;
         this.shot.bullets = this.bullets;
         this.enemies.bullets = this.bullets;
@@ -243,6 +244,12 @@ public final class Engine {
     public double part = 1;
     /** {@code PLR1_height}: from the player's eye to their feet. */
     public int playerHeight = 12 * 1024;
+    /**
+     * The head's bob, what {@code PLR1_yoff} has on top of {@code p1_yoff}. The
+     * player's own record stands half their height below {@code p1_yoff}, so it
+     * does not bob.
+     */
+    public int playerBob;
     /** Where the player was at the last pass. */
     private int lastPlayerX, lastPlayerZ;
     private boolean playerSeen;
@@ -365,7 +372,7 @@ public final class Engine {
         // The player is an object like any other, and enemy fire hits them
         // through the same loop it hits an enemy with -- so their record has to
         // carry where they are before anything moves.
-        placePlayer(px, pz, py, viewerZone, inTop);
+        placePlayer(px, pz, py - playerBob, viewerZone, inTop);
         if (!drawnOnce) {
             // ObjRotated is what the last picture left; with none drawn (the
             // checks run without one) it is worked out from the eye here
@@ -438,6 +445,9 @@ public final class Engine {
         lv.data.setS16(base + Obj.ZONE, zone);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
         lv.data.setU8(base + Obj.IN_TOP, inTop ? 0xff : 0);
+        if (zone >= 0 && zone < lv.zones.length) {
+            lv.data.setS16(base + Obj.BRIGHT, lights.of(zone, inTop));   // ZoneBrightTable
+        }
         // the middle of the body, not the eye: p1_yoff + p1_height/2
         lv.data.setS16(base + Obj.HEIGHT, (short) ((py + (playerHeight >> 1)) >> 7));
         lv.data.setU8(base + Obj.NUM_LIVES,

@@ -357,6 +357,13 @@ public final class Player {
         applyMove(null, null);
     }
 
+    /** The head's bob the last pass put on the eye: {@code PLR1_yoff} less {@code p1_yoff}. */
+    private int bob;
+
+    public int bob() {
+        return bob;
+    }
+
     /**
      * The same, with the head's bob and a teleport: {@code PLR1_Control} puts
      * the bob on the eye before anything else, and a zone with a destination
@@ -378,6 +385,7 @@ public final class Player {
             bob = lift;
             xwobble = (short) swing >> 6;
         }
+        this.bob = bob;
         camera.yoff = (int) syoff + bob;        // bob added in 32 bits, into PLR1_yoff
         thingHeight = height - bob;             // bob taken off in 32 bits, into thingheight
         if (teleport(sound)) {

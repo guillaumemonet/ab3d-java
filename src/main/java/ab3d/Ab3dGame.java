@@ -713,6 +713,7 @@ public final class Ab3dGame extends SimpleApplication
     private void pass(boolean fire) {
         frame.startPass(passTicks);
         frame.playerHeight = player.height;
+        frame.playerBob = player.bob();
         // Player1Shot is the first thing objmoveanim does
         frame.firePlayer(fire, firePressed, passTicks, player.camera.x,
                          player.camera.z, player.camera.yoff, player.height,

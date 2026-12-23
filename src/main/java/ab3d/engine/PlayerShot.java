@@ -224,7 +224,7 @@ public final class PlayerShot {
             lastHits = hit;
         } else if (bullets != null) {
             // nothingtoshoot: straight ahead, a little high or low, into the wall
-            int wander = ((next() >>> 16) & 0xfff) - 0x800;
+            int wander = (rand.next() & 0xfff) - 0x800;
             bullets.shootWall(gun, playerZone, playerInTop, px, pz,
                               playerY + MUZZLE_HEIGHT, dirX >> 7, dirZ >> 7, wander);
         }
@@ -238,8 +238,8 @@ public final class PlayerShot {
     public int pelletsFired, pelletsHit;
     /** How many of the last shot's pellets landed on {@link #lastTarget}. */
     public int lastHits;
-    /** A fixed sequence, so a run can be repeated when checking. */
-    private int rand = 0x1234567;
+    /** {@code GetRand}, shared with the rest of the game: the engine hands its own one in. */
+    public Enemy.Rand rand = new Enemy.Rand();
 
     /**
      * {@code FIREBULLETS}: one pellet against the squared distance.
@@ -256,13 +256,8 @@ public final class PlayerShot {
         long dx = (short) (lv.objectPointX[pt] - px);
         long dz = (short) (lv.objectPointZ[pt] - pz);
         long needed = (dx * dx + dz * dz) >> 6;
-        long rolled = ((next() >>> 16) & 0x7fff) * 2L;
+        long rolled = (rand.next() & 0x7fff) * 2L;
         return rolled > needed;
-    }
-
-    private int next() {
-        rand = rand * 1103515245 + 12345;
-        return rand;
     }
 
     /**

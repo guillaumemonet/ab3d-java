@@ -1311,6 +1311,16 @@ public final class Enemy {
         /** {@code Rand1}, a word the source starts at 234. */
         private int rand1 = 234;
 
+        /** Puts {@code Rand1} where another run of the game has it, for checking. */
+        public void seed(int value) {
+            rand1 = value & 0xffff;
+        }
+
+        /** {@code Rand1} as it stands. */
+        public int value() {
+            return rand1;
+        }
+
         public int next() {
             int r = (rand1 + 29) & 0xffff;         // plus 29, in 16 bits
             r ^= 0x5f37;                           // exclusive-or 24375
