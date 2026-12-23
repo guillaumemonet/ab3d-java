@@ -19,7 +19,7 @@ import java.io.IOException;
  * Three tables drive it:
  *
  * <ul>
- *   <li>{@code consttab}, which is {@code constantfile} -- the same incbin
+ *   <li>{@code consttab}, which is {@code constantfile} -- the same included file
  *       {@link StripDraw} reads for walls, viewed differently. Here only the
  *       first longword of each eight-byte entry is used, as a 16.16 step, and
  *       the index is not a depth but {@code z * 2 * texels / scale}: how far the
@@ -266,7 +266,7 @@ public final class BitMapObj {
             int colour = pixel == SpriteSheet.TRANSPARENT ? -1
                          : sheet.colour(shade, pixel);
             // -1 is "no colour for this", not a colour: written as it stood it
-            // was $fff, and a sheet without its palette drew solid white
+            // was white, every colour bit set, and a sheet without its palette drew solid white
             if (colour >= 0 && screen >= 0 && screen < s.screen.length) {
                 s.screen[screen] = (short) colour;
                 pixelsWritten++;

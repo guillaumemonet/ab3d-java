@@ -21,7 +21,7 @@ import java.util.List;
  */
 public final class Doors {
 
-    /** {@code cmp.w #999,d0}: the value that ends the list. */
+    /** A first word of 999: the value that ends the list. */
     private static final int END = 999;
 
     /** One door, as the record holds it. */
@@ -49,7 +49,7 @@ public final class Doors {
     }
 
     private final Level lv;
-    /** {@code move.w #5,Samplenum / move.w #50,Noisevol}. */
+    /** Sample five, at volume fifty. */
     public Sound sound = Sound.SILENT;
     private final BinReader g;
     public final List<Door> doors = new ArrayList<>();
@@ -105,7 +105,7 @@ public final class Doors {
      *
      * Kind 0 wants the action key as well as the touch, which is why a door that
      * looks like the others does nothing when you walk into it. Kind 4 matches
-     * the {@code $8000} the routine writes back every frame, so it opens on any
+     * the top bit (bit fifteen) the routine writes back every frame, so it opens on any
      * touch at all. The shipped levels use only these two.
      */
     private static int openMask(int kind, boolean spaceTapped) {
@@ -120,11 +120,11 @@ public final class Doors {
         };
     }
 
-    /** {@code move.w #%100000000,wallflags}: the bit player one leaves. */
+    /** Bit eight of {@code wallflags}: the bit player one leaves. */
     public static final int PLAYER1 = 0x100;
     /** The bit {@code DoorRoutine} writes back every frame, so it always matches. */
     private static final int RESET = 0x8000;
-    /** {@code move.w #-16,d7} and {@code move.w #4,d7}. */
+    /** The speed a match sets: minus sixteen opening, four closing. */
     private static final int OPEN_SPEED = -16, CLOSE_SPEED = 4;
 
     /**
@@ -176,10 +176,11 @@ public final class Doors {
             // trigger entirely. Nine doors in level_a wait on one, so skipping
             // this makes locked doors open on a touch.
             boolean satisfied = (d.conditions & conditions) == d.conditions;
-            // NotGoBackUp: cmp.w PLR1_Zone,d5 / tst.b dooropen / tst.w d2 / blt
+            // NotGoBackUp: the door's zone is PLR1_Zone, dooropen is clear, and the
+            // speed is not negative
             boolean goBackUp = d.zone == playerZone && !open && speed >= 0;
             if (goBackUp) {
-                satisfied = true;               // bra backfromtst: no condition test
+                satisfied = true;               // straight to backfromtst: no condition test
             }
 
             // The trigger mask, and the speed a match would set
@@ -197,8 +198,8 @@ public final class Doors {
                 newSpeed = 0;
             }
             if (goBackUp) {
-                mask = RESET;                     // move.w #$8000,d1
-                newSpeed = OPEN_SPEED;            // move.w #-16,d7
+                mask = RESET;                     // the always-matching bit
+                newSpeed = OPEN_SPEED;            // minus sixteen
             }
             if (!satisfied) {
                 mask = 0;                         // dothesimplething
@@ -249,7 +250,8 @@ public final class Doors {
             lv.data.setS32(lv.zone(d.zone).offset + 6, roof);
             lv.zone(d.zone).roofHeight = roof;
         }
-        // move.w d3,d0 / neg.w d0 / and.w #255,d0, d3 being height asr 2
+        // the height shifted right two keeping its sign, negated as a word,
+        // then its low eight bits
         int texOff = -(short) (height >> 2) & 255;
         for (int[] w : d.walls) {
             if (w[1] > 0) {

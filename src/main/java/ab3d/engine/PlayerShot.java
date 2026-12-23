@@ -11,7 +11,7 @@ import ab3d.data.SineTable;
  * source/jg.s.
  *
  * The file is included from {@code anims} rather than from the main, with
- * {@code include "PLAYERSHOOT.s"} in capitals, and {@code objmoveanim} calls it
+ * its name written in capitals, and {@code objmoveanim} calls it
  * before everything else -- before the switches, the doors, the lifts and the
  * object handler. It is easy to miss on a first reading of the include tree and
  * conclude that this build cannot shoot at all.
@@ -28,21 +28,21 @@ import ab3d.data.SineTable;
  */
 public final class PlayerShot {
 
-    /** {@code move.l #%1111111111110111000001,d7}: which types may be shot at. */
+    /** The type mask, a bit per type: which types may be shot at. */
     private static final int TARGETABLE = 0b1111111111110111000001;
-    /** {@code add.l #20*128,tempyoff}: the gun is held this far below the eye. */
+    /** Added to {@code tempyoff}: the gun is held this far below the eye. */
     public static final int MUZZLE_HEIGHT = 20 * 128;
-    /** {@code add.l #18*256,d5}. */
+    /** Added, on 32 bits, to the height difference before the vertical aim is worked out. */
     private static final int AIM_RISE = 18 * 256;
-    /** {@code divs #44,d2}: how far off vertically still counts, per unit. */
+    /** The signed divisor of the height difference: how far off vertically still counts, per unit. */
     private static final int AIM_SLOPE = 44;
 
-    /** {@code numlives EQU 18} and the type byte above it. */
+    /** {@code numlives} is byte eighteen of the record, with the type byte above it. */
     private static final int NUM_LIVES = 18, TYPE = 16, FLAGS = 17;
     private static final int IN_PLAY_ZONE = 12, HEIGHT = 4;
 
     private final Level lv;
-    /** {@code move.b 3(a6),Samplenum+1}: each gun has its own noise. */
+    /** The gun record's byte three is the sample number: each gun has its own noise. */
     public Sound sound = Sound.SILENT;
     private final SineTable sine;
     private final ColBox boxes;
@@ -84,7 +84,7 @@ public final class PlayerShot {
             int pt = lv.data.s16(base);
             if (pt < 0 || pt >= lv.objectPointX.length
                     || lv.data.s16(base + IN_PLAY_ZONE) < 0) {
-                inLine[i] = false;                  // tst.w 12(a4) / blt
+                inLine[i] = false;                  // a negative zone word: out of play
                 dists[i] = 0;
                 continue;
             }
@@ -131,7 +131,7 @@ public final class PlayerShot {
         if (gun < 0 || gun >= GunData.GUNS) {
             return false;
         }
-        // tst.w 12(a6): nought means the gun waits for a click, not a hold
+        // the gun's hold word: nought means it waits for a click, not a hold
         boolean wants = guns.word(gun, GunData.HOLD) == 0 ? clicked : fire;
         if (!wants) {
             return false;
@@ -144,32 +144,32 @@ public final class PlayerShot {
         for (int i = 0; i < lv.objects.size(); i++) {
             int base = lv.ptrObjects + i * GameObject.SIZE;
             if (lv.data.s16(base) < 0) {
-                break;                              // tst.w (a0) / blt outofline
+                break;                              // a negative point ends the list
             }
             if (!inLine[i]) {
                 continue;
             }
             if ((lv.data.u8(base + FLAGS) & 1) == 0) {
-                continue;                           // btst #0,17(a0)
+                continue;                           // bit nought of the flags byte
             }
             if (lv.data.s16(base + IN_PLAY_ZONE) < 0) {
                 continue;
             }
             int type = lv.data.u8(base + TYPE);
             if (type > 21 || (TARGETABLE & (1 << type)) == 0) {
-                continue;                           // btst d6,d7
+                continue;                           // the type's bit is not in the mask
             }
             if (lv.data.u8(base + NUM_LIVES) == 0) {
-                continue;                           // tst.b numlives(a0)
+                continue;                           // no lives left
             }
             int dist = dists[i];
             long dy = ((long) lv.data.s16(base + HEIGHT) << 7) - playerY;
             long rise = Math.abs(dy) / AIM_SLOPE;
             if (rise > dist) {
-                continue;                           // cmp.w d6,d2 / bgt
+                continue;                           // signed word compare: too far off vertically
             }
             if (dist > best) {
-                continue;                           // cmp.w d6,d1 / blt
+                continue;                           // signed word compare: not the nearest so far
             }
             best = dist;
             target = i;
@@ -181,22 +181,22 @@ public final class PlayerShot {
         int perShot = guns.byteAt(gun, GunData.PER_SHOT);
         if (have < perShot) {
             dryFired++;
-            // move.b #12,Samplenum+1 / move.w #300,Noisevol: the empty click
+            // sample twelve at volume 300: the empty click
             sound.play(Sound.NO_AMMO, 0, 0, 300, 0xfb, false);
             return false;
         }
 
         aimRise = target < 0 ? 0 : verticalSpeed(best, targetYDiff, playerHeight,
                                                  guns.word(gun, GunData.SPEED));
-        // move.b 3(a6),Samplenum+1 / move.w #300,Noisevol
+        // the gun's own sample at volume 300
         sound.play(guns.byteAt(gun, GunData.NOISE), 0, 0, 300, 0xfb, false);
-        timeToShoot = guns.word(gun, GunData.DELAY);   // move.w 8(a6),PLR1_TimeToShoot
-        gunFrame = maxFrame;                        // move.b MaxFrame,PLR1_GunFrame
+        timeToShoot = guns.word(gun, GunData.DELAY);   // the gun's delay word into PLR1_TimeToShoot
+        gunFrame = maxFrame;                        // the gun animation restarts from MaxFrame
         guns.setWord(gun, GunData.AMMO, have - perShot);
         lastTarget = target;
         fired++;
 
-        // tst.b 5(a6): an instant gun does its damage now, a visible one makes a
+        // the gun's instant byte: an instant gun does its damage now, a visible one makes a
         // bullet that flies. FIREBULLETS rolls once per pellet against the
         // distance -- the further away, the more of them miss -- and each hit
         // does the gun's damage byte.
@@ -281,7 +281,7 @@ public final class PlayerShot {
         }
         int damage = guns.byteAt(gun, GunData.DAMAGE);
         int at = base + Obj.DAMAGE_TAKEN;
-        lv.data.setU8(at, (lv.data.u8(at) + damage) & 0xff);   // add.b: wraps
+        lv.data.setU8(at, (lv.data.u8(at) + damage) & 0xff);   // a byte add: wraps
         lv.data.setS16(base + Obj.IMPACT_X, (dirX << 3) >> 16);
         lv.data.setS16(base + Obj.IMPACT_Z, (dirZ << 3) >> 16);
         damageDealt += damage;

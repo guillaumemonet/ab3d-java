@@ -6,7 +6,8 @@ import java.io.IOException;
  * One of the ten models {@code POLYOBJECTS} names.
  *
  * Most things in this game are sprites, but an object whose width scale is
- * {@code $ff} is not one: {@code cmp.b #$ff,6(a0) / bne BitMapObj} sends it to a
+ * 255 is not one: byte six of the object compared with 255, anything else
+ * going to {@code BitMapObj}, sends it to a
  * second renderer that turns a little model. The levels place a hundred and
  * thirty-nine of them -- the exit signs, the four coloured key indicators beside
  * the doors they open, and the gas pipes.
@@ -131,7 +132,7 @@ public final class VectorModel {
             if (edges < 0) {
                 break;
             }
-            // tst.w (a1) / blt: only a negative ends the part. Nought edges is
+            // a negative signed word ends the part, and only that. Nought edges is
             // a face the editor left behind, and the original walks past it.
             int size = 18 + edges * 4;
             if (at + size > d.length) {

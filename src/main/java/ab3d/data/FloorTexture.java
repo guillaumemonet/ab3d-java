@@ -8,7 +8,7 @@ import java.nio.file.Path;
  * The floor and ceiling texture sheet.
  *
  * Unlike walls, floors do not use the {@code .wad} textures. The {@code FloorLine}
- * routine in source/master.s sets {@code a0 = floortile + whichtile}, so every
+ * routine in source/master.s points at {@code floortile + whichtile}, so every
  * surface reads from one global sheet ({@code includes/floortile}, 65536 bytes)
  * and the {@code whichtile} field of a surface record is an offset into it.
  *

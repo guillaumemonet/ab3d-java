@@ -113,10 +113,10 @@ public final class Level {
             pointZ[i] = data.s16(ptrPoints + i * 4 + 2);
         }
 
-        // jg.s: lea 4(a2,numPoints*4),a2 / move.l a2,PointBrights.
+        // jg.s: PointBrights is set four bytes, plus four a point, past the points.
         // Four bytes a point, not two: word 0 is the lower storey and word 2 the
         // upper, and the routine that copies them into CurrentPointBrights ends
-        // with ext.w, so the value is a signed byte and the high byte selects an
+        // by sign-extending the low byte to a word, so the value is a signed byte and the high byte selects an
         // animation rather than being part of the number.
         int ptrBrights = ptrPoints + 4 + numPoints * 4;
         this.pointBright = new int[numPoints];
@@ -258,20 +258,20 @@ public final class Level {
      * then index by floor line.
      */
     private void assignClips() {
-        int at = 0;                                   // moveq #0,d0, in words
-        for (Zone zone : zones) {                     // dbra d7,assignclips
+        int at = 0;                                   // from nought, counted here in words
+        for (Zone zone : zones) {                     // assignclips, once a zone
             for (int i = 0; i < zone.graphics.size(); i++) {
                 if (zone.graphics.get(i).clipIndex() < 0) {
-                    continue;                         // tst.w 2(a3) / blt thisonenull
+                    continue;                         // negative word at offset 2: thisonenull
                 }
-                zone.clipAt[i] = at;                  // move.w d1,2(a3)
+                zone.clipAt[i] = at;                  // the position written over that word
                 while (clips.inRange(at * 2, 2) && clips.s16(at * 2) != -2) {
                     at++;                             // findnextclip
                 }
-                at++;                                 // addq.l #2,d0
+                at++;                                 // past the terminator, one word
             }
         }
-        connectTableAt = at;                          // lea (a2,d0.l),a2
+        connectTableAt = at;                          // the clip data's start plus what was walked
     }
 
     /**
@@ -292,7 +292,7 @@ public final class Level {
             // object updates. Trusting offset 26 pins about half the objects to
             // zone 0, where they appear only when that one zone is in view.
             if (o.inPlayZone >= 0 && o.inPlayZone < zones.length) {
-                o.zone = o.inPlayZone;      // move.w 12(a0),GraphicRoom(a0)
+                o.zone = o.inPlayZone;      // offset 12 copied to GraphicRoom
                 continue;
             }
             if (o.zone >= 0 && o.zone < zones.length) {

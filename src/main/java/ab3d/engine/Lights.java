@@ -24,7 +24,8 @@ public final class Lights {
     public final int[] points;
     /**
      * The upper word of each entry, which the upper storey is drawn with
-     * ({@code move.l #CurrentPointBrights+2,PointBrightsPtr}).
+     * ({@code PointBrightsPtr} is pointed two bytes into
+     * {@code CurrentPointBrights}, at the second word of each entry).
      */
     public final int[] upperPoints;
     /** Explosions that lit something, for checking. */
@@ -66,8 +67,8 @@ public final class Lights {
         Zone room = lv.zone(zone);
         for (int point : room.points) {
             if (point >= 0 && point < points.length) {
-                points[point] += change;            // add.w d1,(a1,d2.w*4)
-                upperPoints[point] += change;       // add.w d1,2(a1,d2.w*4)
+                points[point] += change;            // 16-bit add to the first word of the corner's entry
+                upperPoints[point] += change;       // and the same to its second word
             }
         }
         brighten(zone, change);

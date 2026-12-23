@@ -17,7 +17,7 @@ public final class Obj {
 
     public static final int SIZE = 64;
 
-    /** {@code move.w (a0),d0}: which of the object points holds the position. */
+    /** The record's first word: which of the object points holds the position. */
     public static final int POINT = 0;
     /** The brightness the renderer shades the sprite with. */
     public static final int BRIGHT = 2;
@@ -25,7 +25,7 @@ public final class Obj {
     public static final int HEIGHT = 4;
     /**
      * The width and height the sprite is drawn at in the world, a byte each.
-     * {@code $ff} in the first marks a polygon object instead.
+     * 255 in the first marks a polygon object instead.
      */
     public static final int SCALE = 6;
     /** The graphic slot, and the frame within it. */
@@ -63,7 +63,7 @@ public final class Obj {
     /** {@code ObjInTop EQU 63}. */
     public static final int IN_TOP = 63;
 
-    /** {@code btst #0,17(a0)}: the enemy can see player one. */
+    /** Bit nought of the byte at offset seventeen: the enemy can see player one. */
     public static final int SEES_PLAYER1 = 1;
     /** And player two, which {@code CanItBeSeen} ORs in as bit one. */
     public static final int SEES_PLAYER2 = 2;

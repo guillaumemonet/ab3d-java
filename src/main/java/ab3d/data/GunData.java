@@ -12,7 +12,7 @@ import java.io.IOException;
  *   2 (b)  ammo per shot
  *   3 (b)  gun noise
  *   4 (b)  ammo in a clip -- what a pickup adds, shifted up three
- *   5 (b)  visible or instant: nought for a bullet that flies, $ff for a hit
+ *   5 (b)  visible or instant: nought for a bullet that flies, 255 for a hit
  *   6 (b)  damage
  *   7 (b)  got gun
  *   8 (w)  delay between shots
@@ -27,7 +27,7 @@ import java.io.IOException;
  * {@code 0, 7, 1, 4, 2} -- so the pulse rifle, shotgun, plasma gun, grenade
  * launcher and rocket launcher are slots nought, seven, one, four and two, and
  * slots three, five and six are never selected. That is why two entries of
- * {@code GunAnims} are {@code dc.l 0,0}.
+ * {@code GunAnims} are two zero longwords.
  *
  * Reading the table out of the assembly keeps the one copy, and the one
  * expression in it -- {@code 90*8} for the flame thrower's ammunition -- is
@@ -45,7 +45,7 @@ public final class GunData {
     /**
      * The three words the bullet takes from the gun that fired it.
      *
-     * jg.s does not name them above the table -- they read as {@code dc.w 0,0,0}
+     * jg.s does not name them above the table -- they are three zero words
      * for every gun but one -- and what they are only shows in
      * {@code PLR1FIREBULLET}, which copies sixteen to {@code shotgrav} and
      * eighteen to {@code shotflags} and adds twenty to the aim. The grenade
@@ -56,7 +56,7 @@ public final class GunData {
 
     /** {@code GUNVALS}: which slot each of the number keys one to five picks. */
     public static final int[] GUNVALS = {0, 7, 1, 4, 2};
-    /** {@code cmp.w #80*8,(a6)}: an ammunition clip will not go past this. */
+    /** {@code 80*8}, what the ammunition word is compared with: an ammunition clip will not go past this. */
     public static final int AMMO_MAX = 80 * 8;
     /** {@code AmmoInGuns}: what picking a gun up gives it. */
     public static final int[] AMMO_IN_GUNS = {0, 5, 1, 0, 1, 0, 0, 5};
@@ -117,20 +117,20 @@ public final class GunData {
      * and ownership come from here.
      */
     public void defaultGame() {
-        setWord(0, AMMO, 160);                     // move.w #160,PLR1_GunData
-        setByte(0, GOT_GUN, 0xff);                 // st PLR1_GunData+7
+        setWord(0, AMMO, 160);                     // 160 in the first gun's ammunition word
+        setByte(0, GOT_GUN, 0xff);                 // its got-gun byte set to 255
         for (int slot : new int[]{1, 2, 3, 4, 7}) {
             setByte(slot, GOT_GUN, 0);
             setWord(slot, AMMO, 0);
         }
     }
 
-    /** {@code tst.b 7(a3,d2.w)}: whether the player has this one at all. */
+    /** The got-gun byte, offset 7 of the gun's record, non-zero: whether the player has this one at all. */
     public boolean has(int gun) {
         return byteAt(gun, GOT_GUN) != 0;
     }
 
-    /** {@code move.w (a6),d0 / asr.w #3,d0}: what the ammunition bar shows. */
+    /** The ammunition word shifted right three: what the ammunition bar shows. */
     public int shownAmmo(int gun) {
         return unsigned(gun, AMMO) >> 3;
     }

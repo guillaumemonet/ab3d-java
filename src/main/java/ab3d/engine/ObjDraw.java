@@ -16,16 +16,16 @@ import java.util.List;
  *
  * Those survivors go into {@code depthtable}, eighty longwords of {depth,
  * index} kept sorted by an insertion that shuffles the tail down a slot at a
- * time. The table is pre-filled with {@code $80010000}, so a depth word of
- * {@code -32767} marks the unused slots and the draw loop stops at the first
- * one. An eighty-first object in view is dropped rather than sorted, and it is
+ * time. The table is pre-filled with longwords whose depth word is
+ * {@code -32767} and whose index word is nought, so a depth of {@code -32767}
+ * marks the unused slots and the draw loop stops at the first one. An eighty-first object in view is dropped rather than sorted, and it is
  * the farthest that goes, since the list is walked from the front.
  */
 public final class ObjDraw {
 
     /** Slots in {@code depthtable}. */
     public static final int MAX_SORTED = 80;
-    /** {@code move.l #$80010000,(a3)+}: the depth word an unused slot holds. */
+    /** The depth word an unused slot holds: the table is pre-filled with it. */
     private static final int EMPTY_DEPTH = (short) 0x8001;
 
     private final EngineState s;
@@ -66,7 +66,7 @@ public final class ObjDraw {
         this.poly = p;
     }
 
-    /** {@code move.w Facing(a0),ObjAng}: which way a model has been turned. */
+    /** {@code Facing} copied into {@code ObjAng}: which way a model has been turned. */
     private int facingOf(GameObject o) {
         int base = s.level.ptrObjects + o.index * ab3d.data.GameObject.SIZE;
         if (!s.level.data.inRange(base, ab3d.data.GameObject.SIZE)) {
@@ -135,7 +135,7 @@ public final class ObjDraw {
                 }
                 continue;
             }
-            // a width scale of $ff is not a
+            // a width scale of 255 is not a
             // scale at all, it is the mark of a model
             if (!o.isSprite()) {
                 if (poly != null && poly.draw(o, facingOf(o), ty3d, by3d)) {

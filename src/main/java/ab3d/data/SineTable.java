@@ -43,10 +43,10 @@ public final class SineTable {
      * The same, for an angle held the way the level data and the object records
      * hold it.
      *
-     * The original indexes the table by a byte offset -- {@code move.w (a1,d0.w),d1}
-     * against a table of words -- so its angles run to 8192 for a full turn and
+     * The original indexes the table by a byte offset -- it reads a word at the
+     * table's start plus the angle, taken as bytes, against a table of words -- so its angles run to 8192 for a full turn and
      * are always even. {@code Facing}, {@code angpos} and everything
-     * {@code and.w #8190} touches is in those units, and feeding one of them to
+     * masked with 8190 (kept even and below 8192) is in those units, and feeding one of them to
      * {@link #sin} instead turns the thing through twice the angle. That is a
      * mistake with no symptom at all until something has to face a particular
      * way, so the two are named apart here.

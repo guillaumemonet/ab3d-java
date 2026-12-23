@@ -6,8 +6,8 @@ import java.io.IOException;
  * The left and right screen borders, from includes/newleftbord and newrightbord.
  *
  * These are not part of the bitmap: jg.s hands them to the hardware sprites,
- * four of them, as two attached pairs. {@code move.w #52*256+64,borders} sets
- * the first pair's position and {@code #212*256} its end, so they run down a
+ * four of them, as two attached pairs. The word 52 times 256 plus 64 at {@code borders} sets
+ * the first pair's position and 212 times 256 its end, so they run down a
  * hundred and sixty display lines from horizontal position sixty-four; the
  * second pair sits at a hundred and ninety-two. In screen terms that is
  * sixty-four pixels at each edge with the view's hundred and ninety-two between
@@ -29,7 +29,7 @@ public final class Border {
 
     /** {@code borders+2592}: one sprite, header included. */
     public static final int SPRITE_BYTES = 2592;
-    /** {@code move.w #52*256+64} to {@code #212*256}. */
+    /** From line fifty-two to line two hundred and twelve. */
     public static final int LINES = 160;
     public static final int WIDTH = 64;
     /** Two eight-byte planes make one line. */
@@ -37,11 +37,11 @@ public final class Border {
     /** The header the hardware reads before the first line. */
     public static final int HEADER = 16;
 
-    /** {@code move.l #borders,left / add.l #25*8*2+6,left}. */
+    /** {@code left} set to {@code borders} plus twenty-five lines of sixteen, plus six. */
     public static final int ENERGY_AT = 25 * 16 + 6;
-    /** {@code move.l #borders+5184+25*16+1,left}. */
+    /** {@code left} set to {@code borders} plus 5184, plus twenty-five lines of sixteen, plus one. */
     public static final int AMMO_AT = 25 * 16 + 1;
-    /** {@code move.w #127,d0} and {@code cmp.w #63,Ammo}. */
+    /** The energy's full 127 and the ammunition's cap of 63 rounds shown. */
     public static final int ENERGY_MAX = 127, AMMO_MAX = 63;
 
     /** The four sprites, in the order jg.s points s0 to s3 at them. */
@@ -68,7 +68,7 @@ public final class Border {
      * {@code FullEnergy}, then {@code LessEnergy} for what is missing.
      *
      * The strip holds the bar as it looks when full, four bytes a line -- one
-     * for each of the pair's four planes, written at {@code (left)}, {@code 8(left)}
+     * for each of the pair's four planes, written at {@code left}, eight past it
      * and the same two in the second sprite. Drawing it whole and then clearing
      * the top says the same thing as the original's two directions, and says it
      * without carrying {@code OldEnergy} between frames, which exists only so
@@ -77,14 +77,14 @@ public final class Border {
     public void setEnergy(int energy) {
         int level = Math.max(0, Math.min(ENERGY_MAX, energy));
         if (level == shownEnergy) {
-            return;                          // cmp.w OldEnergy,d0 / bne
+            return;                          // the same as OldEnergy: nothing
         }
         shownEnergy = level;
         cache[0] = null;
         for (int i = 0; i <= ENERGY_MAX; i++) {
             int left = ENERGY_AT + i * LINE_BYTES;
             int right = left + SPRITE_BYTES;
-            boolean lit = i >= ENERGY_MAX - level;   // d3 = 127 - Energy
+            boolean lit = i >= ENERGY_MAX - level;   // cleared lines: 127 less Energy
             data[left] = lit ? health[i * 4] : 0;
             data[left + 8] = lit ? health[i * 4 + 1] : 0;
             data[right] = lit ? health[i * 4 + 2] : 0;
@@ -95,14 +95,15 @@ public final class Border {
     /**
      * {@code AmmoBar}, which differs only in that one unit is two lines.
      *
-     * {@code lea (a0,d3.w*8),a0} against {@code lsl.w #5,d3} -- eight bytes of
-     * strip to thirty-two of sprite -- is what makes sixty-four rounds fill the
+     * The strip stepped eight bytes a unit against the sprite thirty-two (the
+     * unit shifted left five) -- eight bytes of strip to thirty-two of sprite --
+     * is what makes sixty-four rounds fill the
      * same hundred and twenty-eight lines the energy does.
      */
     public void setAmmo(int rounds) {
         int level = Math.max(0, Math.min(AMMO_MAX, rounds));
         if (level == shownAmmo) {
-            return;                          // cmp.w OldAmmo,d0 / bne
+            return;                          // the same as OldAmmo: nothing
         }
         shownAmmo = level;
         cache[1] = null;

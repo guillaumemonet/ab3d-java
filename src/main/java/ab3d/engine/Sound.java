@@ -1,7 +1,7 @@
 package ab3d.engine;
 
 /**
- * Where a routine's {@code jsr MakeSomeNoise} goes.
+ * Where a routine's call to {@code MakeSomeNoise} goes.
  *
  * Every routine in the game asks for sound the same way -- a sample number, a
  * position relative to the player, a volume and an identifying number -- so one

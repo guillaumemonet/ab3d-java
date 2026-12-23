@@ -14,10 +14,10 @@ import ab3d.data.SpriteSheet;
  *
  * The column walk is worth noting because it confirms the view's shape from a
  * second direction: {@code DRAWCHUNK} advances four bytes a column and is called
- * three times with thirty-two columns each, with an {@code addq.w #4,a6} between
+ * three times with thirty-two columns each, with the destination moved four bytes on between
  * the calls. That extra slot is the gap {@code xtocopx} steps over.
  *
- * master.s has none of this -- its {@code jumpoutofrooms} is a bare {@code rts}.
+ * master.s has none of this -- its {@code jumpoutofrooms} returns at once.
  */
 public final class GunDraw {
 
@@ -25,7 +25,7 @@ public final class GunDraw {
     public static final int SLOT = 9;
     /** {@code DRAWCHUNK} is called three times with 32 columns each. */
     private static final int CHUNKS = 3, PER_CHUNK = 32;
-    /** {@code move.w #78,d3 / sub.w d7,d3}: the last row a column reaches. */
+    /** 78 less the gun's offset, in 16 bits: the last row a column reaches. */
     static final int LAST_ROW = 78;
 
 
@@ -35,7 +35,7 @@ public final class GunDraw {
      * {@code GunAnims}: the frame each step of a weapon's animation shows.
      *
      * Read from the source rather than written out here, because two of the
-     * six lists are made of {@code dcb.w} runs -- the shotgun's is sixty-four
+     * six lists are made of runs of a repeated word -- the shotgun's is sixty-four
      * entries from four of them -- and a hand copy of those is a guess.
      */
     private final ab3d.data.GunAnims anims;
@@ -50,7 +50,7 @@ public final class GunDraw {
         this.anims = anims;
     }
 
-    /** {@code move.b 7(a0,d0.w*8),MaxFrame}: where a shot starts the count. */
+    /** Byte seven of the gun's eight-byte entry, into {@code MaxFrame}: where a shot starts the count. */
     public int animLength(int gun) {
         return anims.maxFrame(gun);
     }
@@ -68,35 +68,35 @@ public final class GunDraw {
 
         int[] steps = anims.frames(gun);
         if (gun < 0 || steps.length == 0) {
-            return;                                   // dc.l 0,0: no weapon here
+            return;                                   // an empty entry, two null longs: no weapon here
         }
         SpriteSheet sheet = bank.sheet(SLOT);
         if (sheet == null) {
             return;
         }
 
-        // move.w (a1,d1.w*2),d5: the frame this step of the animation shows
+        // a word per step: the frame this step of the animation shows
         int step = steps[Math.floorMod(frame, steps.length)];
-        // move.w (a1,d0.w*2),d7 -- GUNYOFFS, read from the source like the
+        // a word per gun from GUNYOFFS, read from the source like the
         // animations: a hand copy here once had the shotgun at row 0, twenty
         // rows too high
         int yoff = anims.yOffset(gun);
 
-        // asl.w #2,d0 / add.w d5,d0 / move.w (a2,d0.w*4),d1
+        // gun times four plus the frame, 16-bit, into a table of four-byte entries
         SpriteBank.Frame f = bank.frame(SLOT, gun * 4 + step);
         if (f == null) {
             return;
         }
-        int column = f.ptrOffset() / 4;               // lea (a5,d1.w),a5
+        int column = f.ptrOffset() / 4;               // the graphic pointer moved on by it
 
-        int rows = LAST_ROW - yoff;                   // dbra runs rows + 1 times
+        int rows = LAST_ROW - yoff;                   // the countdown loop runs rows + 1 times
         if (rows < 0) {
             return;
         }
 
         for (int c = 0; c < CHUNKS * PER_CHUNK; c++) {
             if (sheet.isBlank(column + c)) {
-                blankColumns++;                       // move.l (a5)+,d1 / beq
+                blankColumns++;                       // a null column pointer: skipped
                 continue;
             }
             columnsDrawn++;
@@ -109,7 +109,7 @@ public final class GunDraw {
                     s.screen[at] = (short) sheet.colour(0, pixel);
                     pixelsWritten++;
                 }
-                at += EngineState.ROW_WORDS;          // add.w #104*4,a3
+                at += EngineState.ROW_WORDS;          // one row on: 104 longs
             }
         }
     }

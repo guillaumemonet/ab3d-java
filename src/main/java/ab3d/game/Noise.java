@@ -34,9 +34,9 @@ public final class Noise implements ab3d.engine.Sound {
 
     /** The hardware's four channels. */
     public static final int VOICES = 4;
-    /** {@code cmp.w #64,d3 / ble notooloud}: as loud as the hardware goes. */
+    /** Above sixty-four, a signed word compare, the volume is clamped ({@code notooloud}): as loud as the hardware goes. */
     public static final int MAX_VOLUME = 64;
-    /** {@code cmp.l #32767,d3}. */
+    /** The volume, scaled up by sixty-four, is capped here on a 32-bit compare before the divide. */
     private static final int HEADROOM = 32767;
     /** How many of its own samples the mixer keeps ahead of the card. */
     private static final int BUFFER = 1024;
@@ -124,7 +124,7 @@ public final class Noise implements ab3d.engine.Sound {
             for (Voice v : voices) {
                 if (v.data != null && v.id == id) {
                     dropped++;
-                    return;                          // SameAsMe: rts
+                    return;                          // SameAsMe: the routine returns, nothing played
                 }
             }
         }
@@ -136,7 +136,7 @@ public final class Noise implements ab3d.engine.Sound {
         if (sq != 0) {
             dist = isqrt(sq);
             long v = Math.min(HEADROOM, (long) volume << 6);
-            int div = (dist >> 2) + 1;               // asr.w #2,d0 / addq #1,d0
+            int div = (dist >> 2) + 1;               // distance shifted right two, signed, plus one
             right = (int) (v / div);
             if (right > MAX_VOLUME) {
                 right = MAX_VOLUME;

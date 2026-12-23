@@ -21,23 +21,23 @@ import ab3d.data.Level;
  */
 public final class Barrel {
 
-    /** {@code cmp.b #10,d0 / beq JUMPBARREL}. */
+    /** The object type byte that goes to {@code JUMPBARREL}. */
     public static final int TYPE = 10;
-    /** {@code cmp.w #8,8(a0)}: the slot that means it is already going off. */
+    /** The 16-bit graphic slot at offset eight: the slot that means it is already going off. */
     private static final int BURST_SLOT = 8;
-    /** {@code cmp.w #8,d0}: how many frames the burst lasts. */
+    /** The 16-bit frame count reaching it: how many frames the burst lasts. */
     private static final int BURST_FRAMES = 8;
-    /** {@code add.w #$404,6(a0)}: the explosion grows each frame. */
+    /** Four on each byte of the 16-bit scale word at offset six: the explosion grows each frame. */
     private static final int GROW = 0x404;
-    /** {@code move.w #40,d0 / jsr ComputeBlast}. */
+    /** The force {@code ComputeBlast} is called with. */
     public static final int FORCE = 40;
-    /** {@code move.w #$1f1f,14(a0)} standing, {@code #$2020} bursting. */
+    /** The size word at offset fourteen: 31 in each byte standing, 32 bursting. */
     private static final int SIZE = 0x1f1f, BURST_SIZE = 0x2020;
-    /** {@code sub.w #60,d0}: how far above its floor it sits. */
+    /** Taken off the floor height in 16 bits: how far above its floor it sits. */
     private static final int STAND_OFF = 60;
 
     private final Level lv;
-    /** {@code move.w #15,Samplenum / move.w #300,Noisevol}. */
+    /** Sample 15 ({@code Samplenum}) at volume 300 ({@code Noisevol}). */
     public Sound sound = Sound.SILENT;
     private final AlienControl alien;
     private final Bullets bullets;
@@ -53,13 +53,13 @@ public final class Barrel {
 
     /** One frame of one barrel. */
     public void update(int base, AlienControl.Spot player) {
-        lv.data.setU8(base + Obj.WORRY, 0);          // clr.b worry(a0)
+        lv.data.setU8(base + Obj.WORRY, 0);          // the worry byte cleared
         int zone = lv.data.s16(base + Obj.ZONE);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
 
         if (lv.data.s16(base + Obj.SLOT) == BURST_SLOT) {
             // it is already going off: grow, count, and then be gone
-            // add.w #$404,6(a0): the burst grows in the world, four units each
+            // a 16-bit add to the word at offset six: the burst grows in the world, four units each
             // way a frame -- the scale word, not the brightness two bytes ahead
             lv.data.setS16(base + Obj.SCALE,
                            (short) (lv.data.s16(base + Obj.SCALE) + GROW));

@@ -7,14 +7,15 @@ import java.util.regex.Pattern;
  * {@code ENDZONES}, from source/jg.s: the room that finishes each level.
  *
  * The whole of the win condition is one comparison in the main loop --
- * {@code move.l PLR1_Roompt,a0 / move.w (a0),d0 / cmp.w (a0,d1.w*2),d0 / beq
- * end} -- so a level is over when the player walks into one particular room of
+ * the first word of the room {@code PLR1_Roompt} points at, its zone number,
+ * against the level's word of {@code ENDZONES}, and if they are equal, on to
+ * {@code end} -- so a level is over when the player walks into one particular room of
  * it. There is no exit switch and no boss: one zone number a level, sixteen of
  * them, written out with a comment above each.
  *
- * Losing is the same test the other way round. {@code tst.w PLR1_energy / ble
- * end} sends the game to the same place, and what decides between the two is a
- * single {@code tst.w Energy / bgt wevewon} once it gets there.
+ * Losing is the same test the other way round. {@code PLR1_energy} at or below nought,
+ * as a signed word, sends the game to the same place, and what decides between the two is a
+ * single test of whether {@code Energy} is above nought ({@code wevewon}) once it gets there.
  */
 public final class EndZones {
 

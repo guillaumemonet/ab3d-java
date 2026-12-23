@@ -11,7 +11,7 @@ import java.util.List;
  * {@code PUTINLINE}, indexed by {@code MAXLEVEL}, so they are already forty
  * characters wide and already centred -- nothing has to be laid out here.
  *
- * {@code SETPLAYERS} does {@code move.w PLOPT,d0 / add.b #'a',d0} to make the
+ * {@code SETPLAYERS} adds the letter a to {@code PLOPT}'s low byte to make the
  * file name, so the row number and the letter in {@code level_a} are the same
  * thing.
  */
@@ -47,7 +47,7 @@ public final class LevelNames {
         return level >= 0 && level < rows.size() ? rows.get(level) : "";
     }
 
-    /** {@code add.b #'a',d0}: the file that level lives in. */
+    /** The level plus the letter a, a byte add: the file that level lives in. */
     public static String fileName(int level) {
         return "level_" + (char) ('a' + level);
     }

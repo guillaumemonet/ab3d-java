@@ -86,7 +86,8 @@ public final class Hud {
     }
 
     /**
-     * {@code or.l d1,(a2) / or.w d1,4(a2) / adda.w #40,a2}.
+     * Each line ORs a longword and then a word of the icon into the panel, and
+     * steps forty bytes to the next line.
      *
      * Six bytes a line for twenty-two lines of eight planes, ORed rather than
      * written -- the icon is drawn over the panel's own artwork, not in place of

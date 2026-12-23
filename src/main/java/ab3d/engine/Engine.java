@@ -17,7 +17,7 @@ import java.io.IOException;
  * {@code subroomloop} to {@code dothisroom}, with every routine it calls.
  *
  * The shape of a frame is: rotate the visible points once, order the zones, then
- * walk that order <em>backwards</em> -- {@code move.w -(a0),d7} from
+ * walk that order <em>backwards</em> -- one word at a time, read back from
  * {@code endoflist} -- so the furthest zone is drawn first and nearer ones paint
  * over it. There is no depth buffer anywhere in this engine; the order is the
  * whole of the hidden-surface removal.
@@ -90,7 +90,7 @@ public final class Engine {
     public final CloseRoom closeRoom;
 
     /**
-     * Where every {@code jsr MakeSomeNoise} in the engine goes.
+     * Where every call to {@code MakeSomeNoise} in the engine goes.
      *
      * Handing it to each routine keeps them able to run in a check with no
      * audio at all, which is how every one of them has been tested so far.
@@ -272,9 +272,9 @@ public final class Engine {
 
     /** What moves on by one with every pass, whatever its length. */
     private void animate() {
-        wtan = (wtan + 640) & 8191;            // add.w #640,wtan / and.w #8191
-        waterOff = (waterOff + 1) & 63;        // add.w #1,wateroff / and.w #63
-        brightAnim.tick();                     // bsr brightanim, once a frame
+        wtan = (wtan + 640) & 8191;            // wtan plus 640, kept to thirteen bits
+        waterOff = (waterOff + 1) & 63;        // wateroff plus one, kept to six bits
+        brightAnim.tick();                     // brightanim, once a frame
         lights.refresh();                      // doallz
     }
 
@@ -385,7 +385,7 @@ public final class Engine {
         lastPlayerZ = pz;
         playerSeen = true;
         objectHandler.playerY = py;
-        enemies.tickWalk();                      // move.l (a0)+,alframe
+        enemies.tickWalk();                      // alframe takes the next longword of its table
         objectHandler.sinval = sine.sin(angle);
         objectHandler.cosval = sine.cos(angle);
         conditions = objectHandler.update(viewerZone, px, pz, inTop, conditions);
@@ -395,15 +395,15 @@ public final class Engine {
      * {@code USEPLR1}'s first job: what has been done to the player since last
      * frame.
      *
-     * {@code move.b damagetaken(a0),d2 / sub.w d2,PLR1_energy}, and the screen's
-     * border flashes red -- {@code move.w #$f00,hitcol} -- for the frame it
+     * The byte {@code damagetaken} comes off the word {@code PLR1_energy}, and the
+     * screen's border flashes red -- {@code hitcol} set to full red -- for the frame it
      * happens in. The damage is cleared whether or not any was taken.
      *
      * @return the energy after it, never below nothing
      */
     public int usePlayer(int energy) {
         int hurt = enemies.playerDamage + playerRecordDamage();
-        enemies.playerDamage = 0;                  // move.b #0,damagetaken(a0)
+        enemies.playerDamage = 0;                  // damagetaken cleared
         hitFlash = hurt != 0;
         if (hitFlash) {
             objectHandler.sound.play(Sound.PANT, 0, 0, 100, 0xfb, false);
@@ -417,9 +417,10 @@ public final class Engine {
     /**
      * {@code USEPLR1}'s other half: the player's own object record.
      *
-     * {@code move.l PLR1_xoff,(a1,d0.w*8)} puts them at their point,
-     * {@code move.b #5,16(a0)} gives the record the type byte for player one,
-     * and {@code move.b PLR1_energy+1,numlives(a0)} keeps its lives in step --
+     * Copying the longword at {@code PLR1_xoff} into their entry of the
+     * eight-byte point table puts them at their point, a 5 in the byte at offset
+     * 16 gives the record the type byte for player one, and the low byte of
+     * {@code PLR1_energy} copied into {@code numlives} keeps its lives in step --
      * which matters because every routine that looks for something to hurt skips
      * a record with no lives left.
      */
@@ -520,9 +521,9 @@ public final class Engine {
         surfacesSeen = 0;
         objectsSeen = 0;
         rejects.clear();
-        fillWater = 0;                         // DrawDisplay: clr.b fillscrnwater
+        fillWater = 0;                         // DrawDisplay: fillscrnwater cleared
         eyeZone = zoneIndex;
-        s.angpos = angle & 8191;               // move.w d0,angpos
+        s.angpos = angle & 8191;               // the angle into angpos
         if (!paced) {
             animate();
         }
@@ -534,15 +535,16 @@ public final class Engine {
         s.sinval = sine.sin(angle);
         s.cosval = sine.cos(angle);
         if (lookBehind) {
-            s.cosval = -s.cosval;              // neg.w cosval
-            s.sinval = -s.sinval;              // neg.w sinval
+            s.cosval = -s.cosval;              // cosval negated, in 16 bits
+            s.sinval = -s.sinval;              // sinval negated, in 16 bits
         }
-        noGun = lookBehind;                    // sne DONTDOGUN
+        noGun = lookBehind;                    // DONTDOGUN set when looking behind
         s.deriveYoffs();
 
         // xwobxoff and xwobzoff are the head sway resolved along the view, not
-        // a function of position: move.w sinval,d1 / muls d3,d1 / swap / asr.w #7,
-        // and the same through cosval, negated. d3 is the sway itself, so with no
+        // a function of position: sinval times the sway, a signed 16-by-16
+        // multiply, whose top word is then shifted right seven, signed; and the
+        // same through cosval, negated. The multiplier is the sway itself, so with no
         // bob both come out zero. Deriving them from xoff and zoff instead
         // anchors the floor to three quarters of the position and makes it slide
         // sideways as the viewer walks.
@@ -558,7 +560,8 @@ public final class Engine {
 
         Zone here = lv.zone(zoneIndex);
 
-        // tst.w (a0)+ / beq nobackgraphics / jsr putinbackdrop: the zone the
+        // the zone's backdrop word, read and passed: nought goes to
+        // nobackgraphics, anything else to putinbackdrop. The zone the
         // viewer stands in decides, and it goes down before any room
         backdropPixels = 0;
         if (hd != null) {
@@ -599,11 +602,11 @@ public final class Engine {
         drawnOnce = true;
         order.run(here.graphics, s.xoff, s.zoff);
 
-        // subroomloop: move.w -(a0),d7, from endoflist backwards
+        // subroomloop: one word at a time, read back from endoflist
         for (int i = order.orderCount - 1; i >= 0; i--) {
             int zoneNumber = order.finalOrder[i];
             if (zoneNumber < 0 || zoneNumber >= lv.zones.length) {
-                break;                              // blt jumpoutofrooms
+                break;                              // negative zone: jumpoutofrooms
             }
             Zone target = lv.zone(zoneNumber);
             int splitHeight = target.roofHeight;
@@ -678,15 +681,15 @@ public final class Engine {
      * @return false when nothing of the zone can be seen through this opening
      */
     private boolean applyClips(Zone from, int entry) {
-        s.leftClip = 0;                             // move.w #0,leftclip
-        s.rightClip = EngineState.VIEW_COLUMNS;     // move.w #96,rightclip
+        s.leftClip = 0;                             // leftclip starts at nought
+        s.rightClip = EngineState.VIEW_COLUMNS;     // rightclip starts at 96
         if (hd != null) {
             hd.openClip();
         }
 
         int at = from.clipAt[entry];
         if (at >= 0) {
-            // intolcliplop: tst.w (a0) / blt outoflcliplop. Any negative ends the
+            // intolcliplop: a negative word goes to outoflcliplop. Any negative ends the
             // run -- and the two runs are separated by -1, with -2 ending the
             // list, so continuing through -1 reads the right-hand clips as
             // left-hand ones and then takes the right-hand ones from the next
@@ -695,7 +698,7 @@ public final class Engine {
                 setLeftClip(lv.clips.s16(at * 2));
                 at++;
             }
-            at++;                                   // addq #2,a0 past the marker
+            at++;                                   // one word on, past the marker
             while (lv.clips.inRange(at * 2, 2) && lv.clips.s16(at * 2) >= 0) {
                 setRightClip(lv.clips.s16(at * 2));
                 at++;
@@ -705,7 +708,8 @@ public final class Engine {
         if (hd != null) {
             return hd.clipIsOpen();
         }
-        // cmp.w #96,d0 / bge / tst rightclip / blt / cmp.w d1,d0 / bge
+        // shut when leftclip is 96 or more, rightclip negative, or leftclip not
+        // below rightclip -- all signed 16-bit compares
         return s.leftClip < EngineState.VIEW_COLUMNS
                 && s.rightClip >= 0
                 && s.leftClip < s.rightClip;
@@ -784,7 +788,7 @@ public final class Engine {
         if (roomOffset <= 0 || !g.inRange(roomOffset, 2)) {
             return;
         }
-        s.currZone = g.s16(roomOffset);             // move.w (a0)+,d0 / move.w d0,currzone
+        s.currZone = g.s16(roomOffset);             // the next word of the list, into currzone
         s.doUpper = upper;
         // PointBrightsPtr: CurrentPointBrights, or two bytes on for the upper
         s.currentPointBright = upper ? lights.upperPoints : lights.points;
@@ -910,14 +914,14 @@ public final class Engine {
         }
         int below = (short) (height - s.floorYoff);
         if (below == 0) {
-            fillWater = WATER_HALF;                 // st fillscrnwater
+            fillWater = WATER_HALF;                 // fillscrnwater set
         } else if (below < 0) {
             fillWater = WATER_FULL;                 // aboveplayer
         }
     }
 
     /**
-     * The tint itself: {@code and.w #$ff} on every colour word, which takes the
+     * The tint itself: every colour word masked to its low eight bits, which takes the
      * red out and leaves green and blue. Twenty rows at a time, four blocks
      * for the whole view and two, the lower ones, for half.
      */
@@ -953,7 +957,7 @@ public final class Engine {
             surfacesDrawn++;
             return;
         }
-        // itsafloor: move.b GOURSEL,gourfloor. GOURSEL is set at Start in the
+        // itsafloor: gourfloor copied from GOURSEL. GOURSEL is set at Start in the
         // RTG build, so a plain floor or ceiling draws Gouraud unless the detail
         // option has been turned down.
         floor.gouraud = gouraudFloor && type != PolyLoop.T_WATER;
@@ -965,8 +969,8 @@ public final class Engine {
                 cornersNotRotated++;
             }
         }
-        // itswater: move.w #3,d0 -- the surface is both, seen from either side
-        // itsachunkyfloor (subq #7) and itsabumpyfloor (sub #9) turn 8..11
+        // itswater: side code 3 -- the surface is both, seen from either side
+        // itsachunkyfloor (seven taken off) and itsabumpyfloor (nine taken off) turn 8..11
         // back into floor and roof; their bump shading is not drawn, and no
         // shipped level uses them
         int kind = type == PolyLoop.T_ROOF || type == 9 || type == 11 ? FloorDraw.ROOF
@@ -1005,8 +1009,9 @@ public final class Engine {
         int lightType = (short) (gg.s16(after + 6) + s.zoneBright);
 
         // groundfloor: the eye position becomes a 16.16 value before it is
-        // scaled -- move.w xoff,d6 / swap d6 / clr.w d6 / ... / move.l d6,sxoff,
-        // and sxoff is a dc.l here. master.s keeps it a word and shifts it left
+        // scaled -- the word xoff goes into the top half of a longword whose
+        // bottom half is cleared, and the result is stored whole in sxoff, which
+        // is a longword here. master.s keeps it a word and shifts it left
         // by eight instead, which leaves the floor's world anchor short by a
         // factor of sixty-five thousand and makes the texture swim as the
         // viewer moves or turns.
@@ -1051,7 +1056,8 @@ public final class Engine {
         int bottom = s.botOfRoom;
         if (part == ObjDraw.BEFORE_WATER || part == ObjDraw.AFTER_WATER) {
             int water = zone.waterHeight;
-            // cmp.l yoff,d2 / blt.s .abovefirst: the water above the eye
+            // water below yoff, a signed longword compare: .abovefirst, the water
+            // above the eye
             boolean aboveFirst = water < s.yoff;
             if (part == ObjDraw.BEFORE_WATER) {
                 top = aboveFirst ? zone.roofHeight : water;

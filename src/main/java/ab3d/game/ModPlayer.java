@@ -22,7 +22,7 @@ import ab3d.data.Module;
  */
 public final class ModPlayer {
 
-    /** {@code move.b #$6,mt_speed}. */
+    /** The speed {@code mt_speed} starts at: six ticks a row. */
     private static final int DEFAULT_SPEED = 6;
     /** The replayer runs once a display frame. */
     public static final int HZ = 50;
@@ -78,7 +78,7 @@ public final class ModPlayer {
         this.mod = m;
         this.pcm = m.pcm();
         this.useAllChannels = allChannels;
-        speed = DEFAULT_SPEED;                      // move.b #$6,mt_speed
+        speed = DEFAULT_SPEED;                      // mt_speed back to six
         counter = 0;
         position = 0;
         row = 0;
@@ -115,7 +115,7 @@ public final class ModPlayer {
         if (mod == null) {
             return;
         }
-        counter++;                                  // addq.b #$1,mt_counter
+        counter++;                                  // mt_counter, a byte, one more
         if (counter < speed) {
             for (int i = 0; i < channels(); i++) {
                 checkCommand(voices[i]);            // mt_nonew
@@ -126,7 +126,7 @@ public final class ModPlayer {
         newRow();                                   // mt_getnew
     }
 
-    /** {@code tst.b UseAllChannels}: two voices in a level, four in a jingle. */
+    /** Whether the {@code UseAllChannels} byte is non-zero: two voices in a level, four in a jingle. */
     private int channels() {
         return useAllChannels ? 4 : 2;
     }
@@ -146,7 +146,7 @@ public final class ModPlayer {
             jumpTo = -1;
             if (next >= mod.songLength()) {
                 next = 0;
-                reachedEnd = true;                  // st reachedend
+                reachedEnd = true;                  // reachedend set
             }
             position = next;
         }

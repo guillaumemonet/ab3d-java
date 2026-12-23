@@ -23,9 +23,9 @@ import java.util.List;
  */
 public final class Lifts {
 
-    /** {@code cmp.w #999,d0}: the value that ends the list. */
+    /** A 16-bit 999: the value that ends the list. */
     private static final int END = 999;
-    /** {@code move.w #-4,d7} and {@code move.w #4,d7}. */
+    /** Minus four going up and four going down, a word each. */
     private static final int RAISE_SPEED = -4, LOWER_SPEED = 4;
     /** The bit the routine writes back every frame, so it always matches. */
     private static final int RESET = 0x8000;
@@ -53,7 +53,7 @@ public final class Lifts {
     }
 
     private final Level lv;
-    /** {@code move.w #5,Samplenum / move.w #50,Noisevol}. */
+    /** Sample 5 ({@code Samplenum}) at volume 50 ({@code Noisevol}). */
     public Sound sound = Sound.SILENT;
     private final BinReader g;
     public final List<Lift> lifts = new ArrayList<>();
@@ -127,7 +127,7 @@ public final class Lifts {
             l.height = height;
             g.setS16(l.at + 4, height);
 
-            boolean aboard = l.zone == viewerZone;   // seq PLR1_stoodonlift
+            boolean aboard = l.zone == viewerZone;   // PLR1_stoodonlift, all ones when equal
             boolean satisfied = (l.conditions & conditions) == l.conditions;
 
             int mask;
@@ -177,9 +177,9 @@ public final class Lifts {
      *
      * <ul>
      *   <li>0 ({@code lift0}), and anything from 4 up or negative, which the
-     *       signed {@code cmp.b} chain lets fall through to it: the action key,
+     *       chain of signed byte comparisons lets fall through to it: the action key,
      *       on one of its lines, or anywhere while standing on it.</li>
-     *   <li>1: touching one of its lines ({@code %100100000000}), or standing
+     *   <li>1: touching one of its lines (bits eight and eleven), or standing
      *       on it.</li>
      *   <li>2: always -- it goes by itself as soon as its conditions hold.</li>
      *   <li>3: never; the lift does not go back that way.</li>
@@ -219,7 +219,7 @@ public final class Lifts {
             lv.data.setS32(lv.zone(l.zone).offset + 2, floor);
             lv.zone(l.zone).floorHeight = floor;
         }
-        // neg.w d0 on height asr 2, and only on the satisfied path and.w #255
+        // height shifted right two and negated in 16 bits; masked to its low byte only on the satisfied path
         int texOff = (short) -(short) (height >> 2);
         if (satisfied) {
             texOff &= 255;

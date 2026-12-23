@@ -478,7 +478,7 @@ public final class FloorDraw {
         int from = Math.max(top, nearest);
         int to = Math.min(bottom, furthest);
 
-        // doneclip: move.w d1,d0 / bne / moveq #1,d0, then addq #1,d0 a row --
+        // doneclip: the first row is the divisor, or one if it is nought, then one more a row --
         // starting from the horizon the divisors run 1, 2, 3, otherwise they
         // are the row itself
         int first = Math.max(0, from);

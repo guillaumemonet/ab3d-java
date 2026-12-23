@@ -22,12 +22,13 @@ import java.util.List;
  * as two words, and a height to add. A burst list ends on a step whose first
  * word is {@code -1}, which is what sends the record back to the pool. The two
  * are written differently in the source -- a flight step's size is
- * {@code dc.w 20*256+15} and a burst step's is {@code dc.b 25,25} -- and mean
+ * one word, twenty times 256 plus fifteen, and a burst step's is two bytes,
+ * 25 and 25 -- and mean
  * the same thing.
  */
 public final class BulletAnims {
 
-    /** One step: {@code move.w d2,6(a0) / move.l 2(a2,..),8(a0) / add.w 6(..)}. */
+    /** One step: the size word to offset six of the record, the graphic long from offset two to offset eight, the rise word added. */
     public record Step(int size, int slot, int frame, int rise) {}
 
     public static final int SLOTS = 54;

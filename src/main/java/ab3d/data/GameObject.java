@@ -37,8 +37,8 @@ public final class GameObject {
      *
      * These five were final, read once when the level loaded. That is wrong for
      * anything that moves: the routines write the animation straight into the
-     * record -- {@code move.l d0,8(a0)} for the graphic, {@code move.w d1,10(a0)}
-     * for the frame it dies through, {@code move.w d0,4(a0)} for the height it
+     * record -- a long at offset eight for the graphic, a word at offset ten
+     * for the frame it dies through, a word at offset four for the height it
      * settles at -- and the original draws from that record, so it sees them.
      * Here the drawing reads this object, so this object has to be kept in step;
      * {@link ab3d.engine.ObjectHandler} does it once a frame, next to the zone it
@@ -55,7 +55,7 @@ public final class GameObject {
      * holding {@code -1} in a shipped level are the dynamic tail -- the shot
      * pool and the weapon in hand -- which sit after the placed objects and are
      * the same count in every level. {@code RotateObjectPts} tests it with
-     * {@code tst.w 12(a4)} and skips the point entirely, so an object out of
+     * a test of that word and skips the point entirely, so an object out of
      * play costs nothing and cannot be drawn. It tests the record as it then is:
      * this field says nothing about a shot fired since.
      */
@@ -64,7 +64,7 @@ public final class GameObject {
      * The word at offset 12 itself: the zone the object is in play in.
      *
      * The control code copies it straight into {@code GraphicRoom} whenever the
-     * object updates ({@code move.w 12(a0),GraphicRoom(a0)}), so it -- not a
+     * object updates (a word copy into {@code GraphicRoom}), so it -- not a
      * geometric test -- is what decides which zone's stream draws the sprite.
      */
     public final int inPlayZone;

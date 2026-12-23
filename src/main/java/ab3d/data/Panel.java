@@ -24,7 +24,7 @@ import java.io.IOException;
  */
 public final class Panel {
 
-    /** {@code move.l #30720,PanelLen}. */
+    /** {@code PanelLen}: the panel is 30720 bytes. */
     public static final int SIZE = 30720;
     public static final int WIDTH = 320, HEIGHT = 96, PLANES = 8;
     /** {@code (40*8)}: one screen row, all eight planes of it. */
@@ -87,8 +87,8 @@ public final class Panel {
     /**
      * Reads a copper list's worth of colour writes.
      *
-     * A write to {@code $106} is {@code bplcon3}, whose top three bits choose
-     * which bank of thirty-two the registers {@code $180} to {@code $1be} stand
+     * A write to {@code bplcon3} sets, in its top three bits, which bank of
+     * thirty-two the colour registers {@code color00} to {@code color31} stand
      * for. Everything else in the file is one of those registers.
      *
      * There are sixteen bank selects rather than eight, because AGA writes a

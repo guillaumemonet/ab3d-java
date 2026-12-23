@@ -12,7 +12,8 @@ import java.util.List;
  *
  * The exit-list and point-list offsets are words <em>relative to the start of
  * this zone record</em>, exactly as the assembly uses them
- * ({@code adda.w ToExitList(a5),a0}). The exit offset is negative: the engine
+ * (the word at {@code ToExitList} is added, sign-extended, to the zone's own
+ * address). The exit offset is negative: the engine
  * stores each zone's border list just before its record.
  *
  * Caveat: newsource/defs.s puts those two words at 32 and 34, but the shipped

@@ -112,7 +112,7 @@ public final class PointRotation {
     /**
      * Whether the object sharing this point's index is out of play.
      *
-     * {@code tst.w 12(a4)}, asked every time: a shot's record is out of play when
+     * The word at offset twelve, tested every time: a shot's record is out of play when
      * the level loads, and in it from the moment it is fired.
      *
      * The pairing is positional: both lists are the same length in the shipped

@@ -12,7 +12,7 @@ import java.util.List;
  *
  * {@code LOAD_SFX} walks a table of name and length pairs and loads each one
  * into {@code SampleList}, so the position in that table is what every
- * {@code move.w #n,Samplenum} in the game means. Reading the table rather than
+ * sample number put in {@code Samplenum} in the game means. Reading the table rather than
  * numbering the files by hand matters because two entries are commented out --
  * and a reader that counted the files would put everything after them one slot
  * wrong, which would give the wrong sound for every event past the tenth.
@@ -27,7 +27,7 @@ import java.util.List;
  */
 public final class Samples {
 
-    /** {@code move.w #443,$dff0a6}: the period every channel is set to. */
+    /** Written to the audio period register: the period every channel is set to. */
     public static final int PERIOD = 443;
     /** The PAL clock, so the rate is this over the period. */
     public static final int PAL_CLOCK = 3546895;

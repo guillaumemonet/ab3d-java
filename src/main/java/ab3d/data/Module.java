@@ -18,9 +18,9 @@ import java.io.IOException;
 public final class Module {
 
     public static final int SAMPLES = 31, CHANNELS = 4, ROWS = 64;
-    /** {@code add.l #$3b8,a1}: the order list. */
+    /** The order list, 952 bytes into the module. */
     private static final int ORDER = 0x3b8;
-    /** {@code add.l #$43c,d2}: where the patterns start. */
+    /** Where the patterns start, 1084 bytes into the module. */
     private static final int PATTERNS = 0x43c;
     /**
      * The sample headers: twenty bytes of song name, then thirty-one of thirty.

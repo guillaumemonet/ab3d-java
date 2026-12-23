@@ -27,7 +27,7 @@ public final class WaterTexture {
     public static final int[] PHASES = {0, 2, 256, 258, 512, 514, 768, 770};
     /** Bytes per level of {@code brightentab}. */
     public static final int LEVEL_BYTES = 512;
-    /** {@code cmp.w #12*512,d0}: how far the depth may shift the level. */
+    /** Twelve levels, compared as a signed word: how far the depth may shift the level. */
     public static final int MAX_DEPTH_SHIFT = 12 * LEVEL_BYTES;
 
     private final byte[] water;
@@ -44,7 +44,7 @@ public final class WaterTexture {
                 SbDepacker.unpack(game.bytes("brightenfile")));
     }
 
-    /** {@code move.w (a0,d5.w*4),d0}: the water word at a packed coordinate. */
+    /** The water word read at four bytes per packed coordinate, the coordinate taken as a 16-bit index. */
     public int pattern(int packed, int phase) {
         int off = PHASES[Math.floorMod(phase, PHASES.length)] + (packed & 0x3f3f) * 4;
         if (off < 0 || off + 2 > water.length) {
@@ -53,7 +53,7 @@ public final class WaterTexture {
         return ((water[off] & 0xff) << 8) | (water[off + 1] & 0xff);
     }
 
-    /** {@code move.w (a1,d0.w*2),(a3)}: the tint for a level and a screen byte. */
+    /** The word of {@code brightentab} at two bytes per index, written to the screen: the tint for a level and a screen byte. */
     public int tint(int depthShift, int patternWord, int screenByte) {
         int index = (depthShift + ((patternWord & 0xff00) | (screenByte & 0xff)) * 2);
         if (index < 0 || index + 2 > brighten.length) {

@@ -91,7 +91,7 @@ public final class ZoneGraph {
      * A floor, roof or water surface: a polygon of level points at one height.
      *
      * After the corner list the record carries a skipped word -- the last corner,
-     * which source/master.s steps over with {@code addq #2,a0} -- then the
+     * which source/master.s steps over by advancing two bytes -- then the
      * texture scale, the offset into the floor sheet, and a brightness added to
      * the zone's own.
      */

@@ -9,24 +9,25 @@ import java.nio.file.Path;
  * them, and a {@code .pal} of shade rows.
  *
  * The layout comes from the column loop of {@code BitMapObj} in
- * source/objdraw3.chipram:
+ * source/objdraw3.chipram. Each column reads one 32-bit pointer table entry:
  *
- * <pre>
- *   move.l (a5),d1            ; pointer table entry
- *   beq    blankstrip         ; a zero entry is an empty column
- *   and.l  #$ffffff,d1        ; low 24 bits: byte offset into the .wad
- *   add.l  d1,a0
- *   move.b (a5),d1            ; top byte: which of three draw variants to use
- * </pre>
+ * <ul>
+ *   <li>a zero entry is an empty column ({@code blankstrip});</li>
+ *   <li>otherwise its low 24 bits are the byte offset into the .wad, added to
+ *       the graphic's start;</li>
+ *   <li>and its top byte says which of three draw variants to use.</li>
+ * </ul>
  *
  * Those three variants are the crux of the format. Each reads the <em>same</em>
  * 16-bit word but a different five-bit field of it:
  *
- * <pre>
- *   variant 0   move.b 1(a0,d1.w*2),d0 / and.b #31    bits 0-4
- *   variant 1   move.w  (a0,d1.w*2),d0 / lsr.w #5     bits 5-9
- *   variant 2   move.b  (a0,d1.w*2),d0 / lsr.b #2     bits 10-14
- * </pre>
+ * <ul>
+ *   <li>variant 0 reads the word's low byte and keeps its bottom five bits:
+ *       bits 0-4;</li>
+ *   <li>variant 1 reads the whole word and shifts it right five: bits 5-9;</li>
+ *   <li>variant 2 reads the word's high byte and shifts that byte right two:
+ *       bits 10-14.</li>
+ * </ul>
  *
  * So <b>three sprite columns share one stored column</b>, packed three pixels to
  * a word -- the same divide-by-three idea the wall routine uses through
@@ -98,7 +99,7 @@ public final class SpriteSheet {
     /**
      * The sheet's {@code .pal} in the source tree.
      *
-     * ObjDraw3.chipram assembles {@code incbin "BARREL.pal"}, and the tree has
+     * ObjDraw3.chipram pulls in the bytes of a file named {@code BARREL.pal}, and the tree has
      * no file of that name -- only {@code barrel.pal-0}, the same 960 bytes a
      * palette has: a grey ramp of fourteen colours whose darker rows follow
      * the shading rule to the last component, for a sheet that uses colours
@@ -162,7 +163,8 @@ public final class SpriteSheet {
 
     /**
      * True where a column has no pointer-table entry at all, the
-     * {@code move.l (a5),d1 / beq blankstrip} case. Distinct from a column
+     * case where the whole 32-bit entry is zero and the loop goes to
+     * {@code blankstrip}. Distinct from a column
      * whose pixels are all transparent: this one is skipped without looking at
      * the graphic.
      */

@@ -30,17 +30,17 @@ import java.util.List;
  */
 public final class Switches {
 
-    /** {@code move.w #7,d0}: eight of them, walked with a dbra. */
+    /** Eight of them, walked with a counted loop. */
     public static final int COUNT = 8;
-    /** {@code adda.w #14,a0}. */
+    /** The size of one switch record, in bytes. */
     private static final int RECORD = 14;
-    /** {@code cmp.l #60*60,d4}: how close the player must stand. */
+    /** Sixty squared, against the squared distance as a long: how close the player must stand. */
     private static final int REACH = 60;
-    /** {@code addq #4,d3}: the first bit of Conditions a switch owns. */
+    /** Four added to the switch's index: the first bit of Conditions a switch owns. */
     public static final int FIRST_BIT = 4;
-    /** {@code move.w #11,4(a3)}: the texture a pressed switch takes. */
+    /** The word at four of the wall record: the texture a pressed switch takes. */
     private static final int SWITCH_TEXTURE = 11;
-    /** {@code and.w #%00000111100,d3} and {@code or.w #2,d3}. */
+    /** The tile word keeps only bits two to five, and bit one is set when on. */
     private static final int TILE_KEEP = 0x3c, TILE_ON = 2;
 
     /** One switch, as the record holds it. */
@@ -62,7 +62,7 @@ public final class Switches {
     }
 
     private final Level lv;
-    /** {@code move.w #10,Samplenum / move.w #50,Noisevol}. */
+    /** Sample ten, at volume fifty. */
     public Sound sound = Sound.SILENT;
     private final BinReader g;
     public final List<Switch> switches = new ArrayList<>();
@@ -97,13 +97,13 @@ public final class Switches {
     public int update(int conditions, int frames, int px, int pz, boolean spaceTapped) {
         for (Switch sw : switches) {
             // p1_SpaceIsPressed: only this half looks at whether the switch is
-            // there (move.w (a0),d3 / blt .NotCloseEnough)
+            // there (a negative first word goes to .NotCloseEnough)
             if (spaceTapped && sw.present >= 0 && within(sw, px, pz)) {
-                // not.b 10(a0): the press toggles the state, the bit and the tile
+                // the state byte inverted: the press toggles the state, the bit and the tile
                 sw.on = !sw.on;
                 paint(sw);
-                conditions ^= 1 << sw.bit;         // bchg d3,d4
-                sw.timer = 0;                      // move.b #0,3(a0)
+                conditions ^= 1 << sw.bit;         // the bit flipped
+                sw.timer = 0;                      // the counter byte cleared
                 g.setU8(sw.at + 3, 0);
                 g.setU8(sw.at + 10, sw.on ? 0xff : 0);
                 sound.play(Sound.SWITCH, 0, 0, 50, 0xfc, true);
@@ -112,25 +112,25 @@ public final class Switches {
 
             // backtoend: the auto-release
             if (!sw.auto || !sw.on) {
-                continue;                          // tst.b 2(a0) / tst.b 10(a0)
+                continue;                          // not auto, or not on
             }
-            int step = (short) (Math.max(1, frames) * 4);   // add.w d1,d1 twice
-            sw.timer = (sw.timer - step) & 0xff;   // sub.b d1,3(a0)
+            int step = (short) (Math.max(1, frames) * 4);   // doubled twice, as a word
+            sw.timer = (sw.timer - step) & 0xff;   // a byte subtraction that wraps
             g.setU8(sw.at + 3, sw.timer);
             if (sw.timer != 0) {
-                continue;                          // bne nobutt
+                continue;                          // not nought: nobutt
             }
-            sw.on = false;                         // move.b #0,10(a0)
+            sw.on = false;                         // the state byte cleared
             g.setU8(sw.at + 10, 0);
             paint(sw);
-            conditions &= ~(1 << sw.bit);          // bclr d3,d4
+            conditions &= ~(1 << sw.bit);          // the bit cleared
             sound.play(Sound.SWITCH, 0, 0, 50, 0xfc, true);
         }
         return conditions;
     }
 
     /**
-     * {@code cmp.l #60*60,d4}: the player against the switch's own position.
+     * Sixty squared, as a long: the player against the switch's own position.
      *
      * The switch sits at the midpoint of two consecutive points, and the test is
      * on the squared distance so no root is taken.

@@ -79,13 +79,15 @@ public final class Shell {
         drawn = false;
     }
 
-    /** {@code move.w #63,FADEAMOUNT} and {@code addq.w #4,d0}. */
+    /** The fade starts from {@code FADEAMOUNT} sixty-three and moves four a frame. */
     private static final int FADE_STEP = 4, FADE_FULL = 256;
 
     /**
-     * {@code dc.w col3,$448} and the seven that follow it, then {@code col2}.
+     * The colour the copper list gives {@code col3} on eight successive lines,
+     * then {@code col2}.
      *
-     * These are literals inside a {@code REPT 32} whose body is eight scanlines,
+     * These are literals inside a block repeated thirty-two times whose body is
+     * eight scanlines,
      * so the two ramps run down the screen and repeat every eight lines.
      */
     private static final int[] GLYPH_LIT = {0x448, 0x77a, 0xaac, 0xccf,
@@ -147,7 +149,8 @@ public final class Shell {
     }
 
     /**
-     * {@code move.w MAXLEVEL,d0 / ... / bsr PUTINLINE}.
+     * {@code MAXLEVEL} picks the line of {@code LEVEL_OPTS} that {@code PUTINLINE}
+     * copies onto the menu.
      *
      * The level line is written over from {@code LEVEL_OPTS}, which is why the
      * menu can name sixteen levels while the port has four on disk: the name
@@ -160,7 +163,7 @@ public final class Shell {
         drawn = false;
     }
 
-    /** {@code add.b #'a',d0}: which file the chosen level is in. */
+    /** The level number added to the letter a: which file the chosen level is in. */
     public String levelFile() {
         return LevelNames.fileName(maxLevel);
     }
@@ -195,14 +198,15 @@ public final class Shell {
     /**
      * {@code end}: the level is over, one way or the other.
      *
-     * {@code tst.w Energy / bgt wevewon} is the whole of the difference. Winning
+     * Whether {@code Energy}, as a signed word, is above nought ({@code wevewon})
+     * is the whole of the difference. Winning
      * adds one to {@code MAXLEVEL} and sets {@code FINISHEDLEVEL}, which is what
      * makes {@code CALCPASSWORD} run at all -- a level lost leaves the password
      * line holding whatever it held before, so dying cannot be used to earn one.
      */
     public void endLevel(boolean won, Password.State state) {
         if (won) {
-            setLevel(maxLevel + 1);                 // add.w #1,MAXLEVEL
+            setLevel(maxLevel + 1);                 // MAXLEVEL goes up by one
             String word = Password.encode(
                     new Password.State(state.energy(), maxLevel,
                                        state.gunFlags(), state.gunAmmo()));
@@ -259,7 +263,7 @@ public final class Shell {
         drawn = false;
     }
 
-    /** {@code sub.w #1,d0 / bge}: up stops at the first option, it does not wrap. */
+    /** One off the option, kept only if not negative: up stops at the first option, it does not wrap. */
     public void up() {
         if (state == State.MENU && selected > 0) {
             selected--;
@@ -267,7 +271,7 @@ public final class Shell {
         }
     }
 
-    /** {@code add.w #1,d0 / tst.w (a0,d0.w*8) / bge}: down stops at the last. */
+    /** One on, kept only if the next table entry is not the negative end marker: down stops at the last. */
     public void down() {
         if (state == State.MENU && selected + 1 < options()) {
             selected++;
@@ -328,7 +332,7 @@ public final class Shell {
     /**
      * The password option: sixteen blanks, then whatever is typed into them.
      *
-     * {@code READMAINMENU} clears the line first -- {@code move.b #32,(a0)+}
+     * {@code READMAINMENU} clears the line first -- a space byte written
      * sixteen times -- so an old password is never left there to be accepted by
      * pressing return.
      */
@@ -365,7 +369,7 @@ public final class Shell {
         }
     }
 
-    /** {@code cmp.l #'<-- ',(a1,d2.w*4)}. */
+    /** The key whose four-character name is {@code '<-- '}. */
     public void backspace() {
         if (typing && typed.length() > 0) {
             typed.setLength(typed.length() - 1);
@@ -373,14 +377,14 @@ public final class Shell {
         }
     }
 
-    /** {@code cmp.l #'RTN '} or {@code #'ESC '}: leave it, and check nothing. */
+    /** The keys named {@code 'RTN '} or {@code 'ESC '}: leave it, and check nothing. */
     public void cancelPassword() {
         typing = false;
         typed.setLength(0);
         writePasswordLine();
     }
 
-    /** {@code bsr PASSLINETOGAME / tst.w d0 / bne .FORGETIT / bsr GETSTATS}. */
+    /** {@code PASSLINETOGAME}; if it reports a failure, {@code .FORGETIT}, otherwise {@code GETSTATS}. */
     private void finishPassword() {
         typing = false;
         Password.State got = Password.decode(typed.toString());
@@ -407,13 +411,13 @@ public final class Shell {
     /**
      * {@code CHANGECONTROLS}: choosing a line blanks its key and waits.
      *
-     * {@code move.l #$20202020,(a0)} puts four spaces where the name was, so the
+     * Four space bytes, written as one long, go where the name was, so the
      * screen shows which line is being waited on, and the next key pressed --
      * any key at all, the routine does not filter -- becomes the binding.
      */
     public boolean chooseControl() {
         if (screen != controlScreen() || selected >= Controls.MAIN_MENU_OPTION) {
-            return false;                           // cmp.w #12,d0 / beq
+            return false;                           // option twelve leaves for the main menu
         }
         rebinding = Controls.Action.values()[selected];
         writeControlLine(rebinding, "    ");
@@ -424,7 +428,7 @@ public final class Shell {
         return rebinding != null;
     }
 
-    /** {@code move.b d1,(a1,d0.w)}, then the name back onto the line. */
+    /** The raw key code stored as a byte in the binding table, then the name back onto the line. */
     public void bindKey(int rawKey) {
         if (rebinding == null) {
             return;

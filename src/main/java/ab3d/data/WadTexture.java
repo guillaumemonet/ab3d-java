@@ -7,8 +7,8 @@ import java.nio.file.Path;
 /**
  * A wall texture file ({@code includes/walls/*.wad}).
  *
- * Two regions, split exactly where {@code itsawalldraw} splits them with its
- * {@code add.l #64*32,a3}:
+ * Two regions, split exactly where {@code itsawalldraw} splits them by stepping
+ * its texture pointer sixty-four times thirty-two bytes on:
  *
  * <pre>
  *   0      32 brightness levels x 32 colours, one 12-bit RGB word each (2048 bytes)
@@ -18,7 +18,7 @@ import java.nio.file.Path;
  * Row 0 of the palette is the brightest and each following row is a dimmed copy,
  * which is how the engine shades a wall without touching the texels: the drawing
  * loop picks a row with {@code ffscrpickhowbright[brightness]} and indexes it
- * with the texel. A texel is the low 5 bits of its word ({@code and.b #31,d1}),
+ * with the texel. A texel is the low 5 bits of its word (masked with 31),
  * so only 32 colours are addressable.
  *
  * Columns are not stored one per texture column. The engine maps a wall's
@@ -28,9 +28,9 @@ import java.nio.file.Path;
  * remainder picks which of three pixels packed into each word to use:
  *
  * <pre>
- *   0   move.b 1(a5,d4.w*2),d1 / and.b #31     bits 0-4
- *   1   move.w  (a5,d4.w*2),d1 / lsr.w #5      bits 5-9
- *   2   move.b  (a5,d4.w*2),d1 / lsr.b #2      bits 10-14
+ *   0   the word's low byte, masked to five bits           bits 0-4
+ *   1   the whole word, shifted right five unsigned        bits 5-9
+ *   2   the word's high byte, shifted right two unsigned   bits 10-14
  * </pre>
  *
  * Those are {@code drawwallPACK0}, {@code PACK1} and {@code PACK2}. Three

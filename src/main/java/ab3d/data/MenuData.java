@@ -10,9 +10,9 @@ import java.util.Map;
  * The option screens, read out of source/CONTROLLOOP.s.
  *
  * They are not a data file. Each screen is a block of thirty-two
- * {@code dc.b '...'} lines of forty characters -- laid out in the source with a
+ * quoted byte-string lines of forty characters -- laid out in the source with a
  * ruler comment above them so the author could count columns -- followed by a
- * list of {@code dc.w left,top,width} entries naming the lines that can be
+ * list of three-word entries, left, top and width, naming the lines that can be
  * chosen, ending on a {@code -1}. {@code MENUDATA} pairs the two up and
  * {@code OptScrn} indexes it.
  *
@@ -24,7 +24,7 @@ public final class MenuData {
 
     public static final int COLUMNS = 40, ROWS = 32;
 
-    /** {@code dc.w left,top,width}: one line that can be chosen. */
+    /** Three words, left, top and width: one line that can be chosen. */
     public record Option(int left, int top, int width) {}
 
     /** One entry of {@code MENUDATA}. */
@@ -41,7 +41,7 @@ public final class MenuData {
     public final List<Screen> screens = new ArrayList<>();
     private final Map<String, Screen> byName = new LinkedHashMap<>();
 
-    /** {@code move.w #0,OptScrn}: the one the main loop starts on. */
+    /** {@code OptScrn} set to nought: the one the main loop starts on. */
     public static final int ONE_PLAYER = 0;
 
     public Screen screen(String name) {

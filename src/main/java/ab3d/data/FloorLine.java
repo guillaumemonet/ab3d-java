@@ -2,7 +2,7 @@ package ab3d.data;
 
 /**
  * One wall segment, 16 bytes in the level file (the assembly indexes them with
- * {@code asl.w #4} on the line number).
+ * the line number shifted left by four, i.e. times sixteen).
  *
  * <pre>
  *   0 (w)  x1, z1 of the segment start -- always an entry of the point table
@@ -37,8 +37,9 @@ public final class FloorLine {
      * Where the record starts, so the word at offset 14 can be written.
      *
      * That word is how a mover tells a door it is there: {@code MoveObject} does
-     * {@code or.w wallflags,14(a2)} when it comes within reach of the line, and
-     * {@code DoorRoutine} reads it, resets it to {@code $8000} and matches it
+     * ORs its {@code wallflags} into the word at offset 14 when it comes within
+     * reach of the line, and {@code DoorRoutine} reads it, resets it to just its
+     * top bit (32768) and matches it
      * against the door's own trigger mask.
      */
     public final int offset;

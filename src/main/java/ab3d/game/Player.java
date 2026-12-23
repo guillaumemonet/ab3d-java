@@ -23,9 +23,9 @@ public final class Player {
      * master.s says {@code 6*1024}; this build uses the larger one.
      */
     public static final int CROUCH_HEIGHT = 8 * 1024;
-    /** {@code cmp.l #playerheight+3*1024,d0}: headroom needed to stand up. */
+    /** The room's height against {@code playerheight} plus three times 1024, a 32-bit signed comparison: headroom needed to stand up. */
     private static final int STAND_ROOM = EYE_HEIGHT + 3 * 1024;
-    /** {@code add.l #1024,d0} / {@code sub.l #1024,d0}: how fast the eye moves. */
+    /** 1024 added to or taken off the 32-bit height a frame: how fast the eye moves. */
     private static final int HEIGHT_STEP = 1024;
 
     /** How many portals a single step may cross before we give up. */
@@ -39,7 +39,7 @@ public final class Player {
      *
      * {@code MoveObject} decides it at a floor-line crossing, from the height
      * there against the roof of the room being entered, and jg.s copies it back
-     * with {@code move.b StoodInTop,PLR1_StoodInTop}.
+     * by copying the {@code StoodInTop} byte into {@code PLR1_StoodInTop}.
      *
      * It decides more than where the eye is. {@code ObjectHandler} will not let
      * the player take a pickup on the other storey, {@code Player1Shot} will not
@@ -95,35 +95,35 @@ public final class Player {
 
     /** {@code PLR1_fall}. */
     private void fall() {
-        long d0 = tyoff - syoff;
-        long d1 = syoff;
-        long d2 = yvel;
-        if (d0 > 0) {                           // .aboveground
-            d1 += d2;
-            d2 += 256;
+        long gap = tyoff - syoff;
+        long height = syoff;
+        long speed = yvel;
+        if (gap > 0) {                           // .aboveground
+            height += speed;
+            speed += 256;
             Zone z = level.zone(camera.zone);
-            if (d1 >= z.waterHeight && d2 >= 512) {
-                d2 = 512;                       // the water slows the fall
+            if (height >= z.waterHeight && speed >= 512) {
+                speed = 512;                       // the water slows the fall
             }
         } else {
-            d2 -= 512;
-            if (d2 >= 0) {
-                d2 = 0;
+            speed -= 512;
+            if (speed >= 0) {
+                speed = 0;
             }
-            d1 += d2;
-            d0 -= d2;
-            if (d0 >= 0) {                      // gone past: stop on the target
-                d2 = 0;
-                d1 += d0;
+            height += speed;
+            gap -= speed;
+            if (gap >= 0) {                      // gone past: stop on the target
+                speed = 0;
+                height += gap;
             }
         }
-        yvel = (int) d2;
-        syoff = d1;
+        yvel = (int) speed;
+        syoff = height;
     }
 
     /** {@code playerheight} and the crouched value. */
     private static final int STEP_UP = 40 * 256, STEP_UP_DUCKED = 10 * 256;
-    /** {@code move.l #$1000000,StepDownVal}: effectively no limit on a fall. */
+    /** {@code StepDownVal} set to two to the twenty-fourth: effectively no limit on a fall. */
     private static final int STEP_DOWN = 0x1000000;
 
     private final ab3d.engine.MoveObject mover;
@@ -153,7 +153,7 @@ public final class Player {
         Zone z = level.zone(camera.zone);
         int room = stoodInTop ? z.upperFloorHeight - z.upperRoofHeight   // usebottom
                               : z.floorHeight - z.roofHeight;
-        if (room <= STAND_ROOM) {               // cmp.l #playerheight+3*1024 / bgt
+        if (room <= STAND_ROOM) {               // stands only with strictly more, 32-bit signed
             ducked = true;
             targetHeight = CROUCH_HEIGHT;
         }
@@ -180,7 +180,7 @@ public final class Player {
      *
      * Which noise it is comes from the room: {@code ToFloorNoise} chooses
      * between the three footstep samples, and standing in water replaces all of
-     * them with the splash. The original computes that as {@code #6-23} and then
+     * them with the splash. The original computes that as six less twenty-three and then
      * adds twenty-three back, which is a roundabout way of saying six.
      */
     public void clump(int speed, ab3d.engine.Sound sound) {
@@ -254,10 +254,10 @@ public final class Player {
     /** {@code PLR1s_angspd}. */
     public int angspd;
 
-    /** {@code move.w #35,d1 / move.w #2,d2}, and {@code #60} and {@code #3} running. */
+    /** Top turning speed 35 and acceleration 2 walking, 60 and 3 running. */
     private static final int TURN_MAX = 35, TURN_MAX_RUN = 60;
     private static final int ACCEL = 2, ACCEL_RUN = 3;
-    /** {@code sub.w #10,d3}: what a turn key adds to the turning speed a tick. */
+    /** Ten, in a 16-bit sum: what a turn key adds to the turning speed a tick. */
     private static final int TURN_ACCEL = 10;
 
     /**
@@ -301,10 +301,10 @@ public final class Player {
 
         int slide = 0;
         if (slideLeft) {
-            slide = (short) (slide + 2 * accel) >> 1;      // add.w d2,d4 twice / asr.w #1
+            slide = (short) (slide + 2 * accel) >> 1;      // accel added twice in 16 bits, halved arithmetically
         }
         if (slideRight) {
-            slide = -((short) (slide + 2 * accel) >> 1);   // and neg.w d4
+            slide = -((short) (slide + 2 * accel) >> 1);   // and negated
         }
         int walk = back ? accel : fwd ? -accel : 0;
         bobble = (bobble + (walk << 6)) & 8190;
@@ -317,7 +317,7 @@ public final class Player {
         zspd += friction(zspd) - Fixed.mul(cos, walk) + Fixed.mul(sin, slide);
         sx += xspd;
         sz += zspd;
-        fall();                                 // bsr PLR1_fall
+        fall();                                 // then PLR1_fall
     }
 
     /** What a speed loses in a tick: an eighth of itself, against its direction. */
@@ -330,7 +330,7 @@ public final class Player {
      * {@code PLR1_Control}: the main loop's half -- from where the player is to
      * where the controls have taken them, through the walls.
      *
-     * {@code move.w newx,PLR1_xoff} writes only the whole part, so the fraction
+     * Only the 16-bit whole part of {@code newx} is copied into {@code PLR1_xoff}, so the fraction
      * the controls built up survives a wall.
      */
     public void applyMove() {
@@ -346,20 +346,20 @@ public final class Player {
         resync();
         int bob = 0;
         if (sine != null) {
-            int d1 = sine.sinByte(bobble);
-            int d3 = d1;
-            if (d1 > 0) {
-                d1 = -d1;
+            int lift = sine.sinByte(bobble);
+            int swing = lift;
+            if (lift > 0) {
+                lift = -lift;
             }
-            d1 = (short) (d1 + 16384) >> 4;
+            lift = (short) (lift + 16384) >> 4;
             if (!ducked) {
-                d1 = (short) (d1 + d1);
+                lift = (short) (lift + lift);
             }
-            bob = d1;
-            xwobble = (short) d3 >> 6;
+            bob = lift;
+            xwobble = (short) swing >> 6;
         }
-        camera.yoff = (int) syoff + bob;        // add.l d1,d0 / move.l d0,PLR1_yoff
-        thingHeight = height - bob;             // sub.l d1,d4 / move.l d4,thingheight
+        camera.yoff = (int) syoff + bob;        // bob added in 32 bits, into PLR1_yoff
+        thingHeight = height - bob;             // bob taken off in 32 bits, into thingheight
         if (teleport(sound)) {
             settleTarget();
             sx = ((long) camera.x << 16) | (sx & 0xffff);
@@ -379,7 +379,7 @@ public final class Player {
         settleTarget();
     }
 
-    /** {@code move.l #%111111111111111111,CollideFlags}: anything at all. */
+    /** {@code CollideFlags} with all eighteen low bits set: anything at all. */
     private static final int TELEPORT_FLAGS = 0b111111111111111111;
 
     /**
@@ -397,7 +397,7 @@ public final class Player {
         if (collision != null && collision.blocked(-1, OWN_TYPE, stoodInTop,
                 camera.yoff, thingHeight, camera.x, camera.z,
                 here.teleportX, here.teleportZ, TELEPORT_FLAGS)) {
-            return true;                        // move.w PLR1_xoff,newx: no move
+            return true;                        // newx put back to PLR1_xoff: no move
         }
         int y = camera.yoff - here.floorHeight + level.zone(dest).floorHeight;
         camera.x = here.teleportX;
@@ -445,7 +445,7 @@ public final class Player {
      * controls' speed does not.
      */
     public ab3d.engine.Collision collision;
-    /** {@code move.l #%1011111110111000001,CollideFlags}. */
+    /** {@code CollideFlags}: object types 0, 6 to 8, 10 to 16 and 18. */
     private static final int COLLIDE_FLAGS = 0b1011111110111000001;
     /**
      * Whose half-width the player has. {@code CollId} is -1, so the original
@@ -458,9 +458,9 @@ public final class Player {
         int x0 = camera.x, z0 = camera.z;
         if (collision != null && collision.blocked(-1, OWN_TYPE, stoodInTop,
                 camera.yoff, thingHeight, x0, z0, x0 + dx, z0 + dz, COLLIDE_FLAGS)) {
-            return;                          // bra .cantmove
+            return;                          // straight to .cantmove
         }
-        mover.enterStorey(stoodInTop);       // move.b PLR1_StoodInTop,StoodInTop
+        mover.enterStorey(stoodInTop);       // PLR1_StoodInTop copied into StoodInTop
         mover.move(camera.zone, camera.x, camera.z,
                    camera.x + dx, camera.z + dz,
                    camera.yoff, camera.yoff,
@@ -471,7 +471,7 @@ public final class Player {
             backslides++;
             return;                          // stay where the last move left them
         }
-        // move.b StoodInTop,PLR1_StoodInTop: the mover decides which storey
+        // StoodInTop copied back to PLR1_StoodInTop: the mover decides which storey
         stoodInTop = mover.stoodInTop;
         camera.x = mover.x;
         camera.z = mover.z;
@@ -485,10 +485,10 @@ public final class Player {
         camera.angle = (camera.angle + delta) & (ab3d.data.SineTable.FULL - 1);
     }
 
-    /** {@code move.w #40,extlen}: how wide the player counts as. */
+    /** {@code extlen} set to 40: how wide the player counts as. */
     private static final int EXT_LEN = 40;
     /**
-     * {@code move.b #0,awayfromwall}: held off a wall by the line's own normal.
+     * {@code awayfromwall} set to nought: held off a wall by the line's own normal.
      *
      * Without it the player walks until their centre is on the line, which puts
      * the eye inside the masonry -- the wall's own surface is then behind the
@@ -497,7 +497,7 @@ public final class Player {
      * negative value and is held off nothing.
      */
     private static final int AWAY_FROM_WALL = 0;
-    /** {@code cmp.w #32,d0}: under this and the line is flagged. */
+    /** The distance to the line against 32, a 16-bit signed comparison: under this and the line is flagged. */
     private static final int TOUCH_RANGE = 32;
 
     /**
@@ -520,9 +520,9 @@ public final class Player {
     /**
      * Plants the eye at the standing height above the floor under it.
      *
-     * {@code .cantmove} in jg.s: {@code move.l ToZoneFloor(a0),d0 /
-     * tst.b PLR1_StoodInTop / beq notintop / move.l ToUpperFloor(a0),d0}, and
-     * then the player's own height is taken off. Which floor is the one the
+     * {@code .cantmove} in jg.s: the zone's 32-bit {@code ToZoneFloor}, or its
+     * {@code ToUpperFloor} when the {@code PLR1_StoodInTop} byte is non-zero
+     * ({@code notintop} otherwise), and then the player's own height is taken off. Which floor is the one the
      * storey flag names, so standing upstairs in a room over a room puts the eye
      * on the upper floor rather than the one below it.
      */

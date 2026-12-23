@@ -10,7 +10,8 @@ import java.io.IOException;
 /**
  * {@code PolygonObj}: the second object renderer, for the ones that are models.
  *
- * {@code cmp.b #$ff,6(a0) / bne BitMapObj} is the fork. Almost everything in the
+ * The byte at offset 6 of the object's entry is the fork: anything but 255
+ * there goes to {@code BitMapObj}. Almost everything in the
  * game is a sprite, but a hundred and thirty-nine things across the sixteen
  * levels are not: the exit signs, the gas pipes, and the four coloured
  * indicators that sit beside a locked door and say which key opens it. Without
@@ -36,13 +37,13 @@ import java.io.IOException;
  */
 public final class PolyObj {
 
-    /** {@code cmp.w #50,d1 / ble objbehind}. */
+    /** A depth of 50 or less, compared signed, goes to {@code objbehind}. */
     private static final int MIN_DEPTH = 50;
-    /** {@code add.w #47,d3} and {@code add.w #40,d4}: the middle of the view. */
+    /** Added to the projected column and row: the middle of the view. */
     private static final int MID_COLUMN = 47, MID_ROW = 40;
-    /** {@code move.w #63*256+63,d1}: a texture is sixty-four by sixty-four. */
+    /** The mask {@code 63*256+63}: a texture is sixty-four by sixty-four. */
     private static final int TEXEL_MASK = 0x3f3f;
-    /** {@code PolyTopTab: ds.w 96*4}. */
+    /** {@code PolyTopTab}: room for 96*4 words. */
     private static final int COLUMNS = EngineState.VIEW_COLUMNS;
     /** Colours in one row of {@code texturepalscaled}. */
     private static final int PALETTE_ROW = 256;
@@ -243,8 +244,8 @@ public final class PolyObj {
      */
     private void drawParts(VectorModel model, GameObject o) {
         VectorModel.Part[] parts = model.parts();
-        // PartBuffer: sixteen slots of key and part, emptied to $8001xxxx so
-        // that any real key goes in ahead of them
+        // PartBuffer: sixteen slots of key and part, emptied so each key's top
+        // word is -32767, so that any real key goes in ahead of them
         int[] keys = new int[PART_SLOTS];
         int[] which = new int[PART_SLOTS];
         java.util.Arrays.fill(keys, EMPTY_PART);
@@ -253,7 +254,8 @@ public final class PolyObj {
             if (p < 0 || p >= model.pointCount()) {
                 continue;
             }
-            // asr.l #7 then muls: each term is the low word squared, and the
+            // arithmetic shift right seven on the longword, then a signed 16-by-16
+            // multiply: each term is the low word squared, and the
             // sum is a longword that is allowed to wrap
             int dx = (short) (rotX[p] >> 7);
             int dy = (short) (rotY[p] >> 7);
@@ -278,7 +280,7 @@ public final class PolyObj {
 
         for (int slot = 0; slot < PART_SLOTS; slot++) {
             if (keys[slot] < 0) {
-                break;                              // blt nomoreparts
+                break;                              // negative key: nomoreparts
             }
             for (VectorModel.Polygon face : parts[which[slot]].faces()) {
                 if (face.edges() > 0) {
@@ -288,9 +290,9 @@ public final class PolyObj {
         }
     }
 
-    /** {@code move.w #31,d0} over four-byte steps: sixteen eight-byte slots. */
+    /** Thirty-two longwords cleared (a count of 31, counted down past nought): sixteen eight-byte slots. */
     private static final int PART_SLOTS = 16;
-    /** {@code move.w #$8001,(a2)}: an empty slot's key, as negative as any. */
+    /** The word -32767 at the start of a slot: an empty slot's key, as negative as any. */
     private static final int EMPTY_PART = 0x80018001;
 
     /**
@@ -328,9 +330,10 @@ public final class PolyObj {
             return;
         }
 
-        // Left and Right are both columns drawn: sub.w d1,d7 / ble polybehind
-        // turns away a face one column wide, and dbra d7,dopoly takes the
-        // rest from Left to Right inclusive
+        // Left and Right are both columns drawn: Right less Left, in 16 bits, at
+        // nought or below goes to polybehind, which turns away a face one column
+        // wide, and the count-down loop at dopoly, which runs that difference
+        // plus one times, takes the rest from Left to Right inclusive
         int lo = left, hi = right;
         if (hi <= s.leftClip || lo >= s.rightClip) {
             return;
@@ -413,7 +416,7 @@ public final class PolyObj {
             v += dv * skip;
             from = s.leftClip;
         }
-        // dbra d4,.putinline over dx: both ends of the edge go in, the right
+        // the count-down loop at .putinline runs dx plus one times: both ends of the edge go in, the right
         // one clipped to rightclipb-1
         int to = Math.min(bx, s.rightClip - 1) + 1;
         if (to <= from) {
@@ -476,7 +479,7 @@ public final class PolyObj {
                 continue;
             }
 
-            // add.l ontoscr(pc,d1.w*4),a3: one row down, as for the sprites
+            // the starting row's ontoscr entry added to the screen pointer: one row down, as for the sprites
             int screen = (objIntoCop[col] & 0xffff) / 2 + (from + 1) * EngineState.ROW_WORDS;
             for (int row = from; row < to; row++) {
                 int texel = (((v >> 16) << 8) | ((u >> 16) & 0xff)) & TEXEL_MASK;

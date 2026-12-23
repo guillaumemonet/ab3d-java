@@ -29,13 +29,13 @@ public final class Enemy {
      * @param slot      the graphic slot, which the original adds as the high
      *                  word of the longword at eight
      * @param dying     the frames it dies through, counted down
-     * @param range     {@code move.w #n,Range}: how close it comes
+     * @param range     what {@code Range} is set to: how close it comes
      * @param circles   whether {@code RunAround} is called, so it arrives at an
      *                  angle rather than head-on
      * @param bite      damage at touching distance, or nought for none
      * @param shoot     damage at a distance, or nought for none
      * @param projectile whether its ranged attack is a bullet that flies rather
-     *                  than an instant hit -- {@code jsr FireAtPlayer1} into
+     *                  than an instant hit -- a call to {@code FireAtPlayer1} with
      *                  {@code NastyShotData}, which needs {@code ItsABullet}
      * @param falls     whether it dies by dropping to the floor and bursting
      *                  instead of playing a list of frames
@@ -120,12 +120,13 @@ public final class Enemy {
 
     /** What becomes of a thing once its lives run out. */
     public enum Death {
-        /** {@code move.w #25,ThirdTimer(a0)}: it plays its dying frames and lies there. */
+        /** {@code ThirdTimer} set to 25: it plays its dying frames and lies there. */
         BODY,
-        /** {@code move.w #-1,12(a0)} whatever hit it: it comes apart and is gone. */
+        /** The zone word at offset 12 set to -1 whatever hit it: it comes apart and is gone. */
         VANISH,
         /**
-         * {@code move.b #4,16(a0) / move.b #%1000,17(a0)}: it turns into a key.
+         * The type byte at offset 16 set to 4 and the byte at 17 to 8: it turns
+         * into a key.
          *
          * The record is rewritten in place -- type four, granting condition
          * bit three, drawn as frame three of the keys sheet at sixteen by
@@ -139,8 +140,8 @@ public final class Enemy {
      *
      * The defaults are what the red alien and the mutant marine do, the only two
      * that come for the player. Everything else turns to face them and fires from
-     * where it stands: {@code move.w oldx,(a1)} where the marine writes
-     * {@code newx}. Some fire in bursts, some wear armour, two of them fly.
+     * where it stands: it writes {@code oldx} back as its position where the
+     * marine writes {@code newx}. Some fire in bursts, some wear armour, two of them fly.
      */
     public static final class Traits {
         int scale = -1;
@@ -348,7 +349,7 @@ public final class Enemy {
                                         FLAME_MARINE, FLYING, WORM, BIG_RED,
                                         TREE, EYE};
 
-    /** {@code dcb.w n,v} runs, in the order the source writes them. */
+    /** Runs of one repeated word, count then value, in the order the source writes them. */
     private static int[] run(int... pairs) {
         int total = 0;
         for (int i = 0; i < pairs.length; i += 2) {
@@ -365,13 +366,13 @@ public final class Enemy {
     }
 
     public static final int STEP_UP = 20 * 256, STEP_DOWN = 20 * 256;
-    /** {@code move.w #%1000000000,wallflags}. */
+    /** {@code wallflags}: bit nine alone. */
     public static final int WALL_FLAGS = 0b1000000000;
-    /** {@code move.b #1,awayfromwall}: twice the player's standoff. */
+    /** {@code awayfromwall} set to one: twice the player's standoff. */
     public static final int AWAY_FROM_WALL = 1;
-    /** {@code cmp.w #20,FourthTimer(a0) / bgt .cantshoot}. */
+    /** {@code FourthTimer} above 20, compared signed, goes to {@code .cantshoot}. */
     private static final int SHOOT_AT = 20;
-    /** {@code #$1000000}: a flyer may drop as far as it likes. */
+    /** A drop limit of two to the twenty-fourth: a flyer may drop as far as it likes. */
     private static final int ANY_DROP = 0x1000000;
 
     private final Level lv;
@@ -390,15 +391,15 @@ public final class Enemy {
     private AlienControl.Spot player;
     private int playerY;
 
-    /** {@code asl.w #4,d0 / add.w d0,4(a0)}: how fast a dead flyer drops. */
+    /** Times sixteen (a 16-bit shift left four) and added to the height word at offset 4: how fast a dead flyer drops. */
     private static final int FALL_SPEED = 16;
 
     /** Counters for checking. */
     public int prowled, killed, sawPlayer, charged, bites, shots, unported;
     /**
-     * {@code add.b #n,damagetaken(a2)} onto {@code PLR1_Obj}.
+     * A byte add to {@code damagetaken} in {@code PLR1_Obj}.
      *
-     * The player is an object like any other -- {@code move.b #5,16(a0)} gives
+     * The player is an object like any other -- a 5 in the byte at offset 16 gives
      * their record the type byte for player one -- and an enemy hurts them by
      * writing into it. {@code USEPLR1} reads it back at the top of the next
      * frame and takes it off {@code PLR1_energy}.
@@ -421,18 +422,19 @@ public final class Enemy {
         this.rand = rand;
     }
 
-    /** {@code move.l (a0)+,alframe}: one step of the shared cycle. */
+    /** {@code alframe} takes the next longword of its table: one step of the shared cycle. */
     public void tickWalk() {
         walk = (walk + 1) & 31;
     }
 
     private int walkFrame() {
-        return walk >> 3;                           // dcb.l 8,0 / 8,1 / 8,2 / 8,3
+        return walk >> 3;                           // eight longwords each of 0, 1, 2 and 3
     }
 
     /** Which kind a type byte names, or null when it has no routine here. */
     public static Kind kindOf(int type) {
-        // anims: 15 is not 16, and cmp.b #18 / blt JUMPEYEBALL takes it there
+        // anims: 15 is not 16, and a type byte below 18, signed, goes to
+        // JUMPEYEBALL
         if (type == 15) {
             type = EYE.type();
         }
@@ -450,7 +452,7 @@ public final class Enemy {
                        int sinval, int cosval) {
         routine(k, base, frames, px, pz, py, playerZone, playerInTop, sinval,
                 cosval);
-        // move.w #80,d0 / jsr FindCloseRoom: on the way out of nearly every
+        // FindCloseRoom with a distance of 80: on the way out of nearly every
         // path of halfworm.s and FlyingScalyBall.s, and of none of the others
         if (closeRoom != null && (k == WORM || k == FLYING)
                 && lv.data.s16(base + Obj.ZONE) >= 0) {
@@ -464,12 +466,12 @@ public final class Enemy {
     /** {@code Collision}, which keeps things out of each other. */
     public Collision collision;
 
-    /** {@code move.l #%100000,CollideFlags}: player one alone. */
+    /** {@code CollideFlags} with bit five alone: player one alone. */
     private static final int PLAYER1_ONLY = 0b100000;
-    /** {@code move.l #%11111111110111000001,CollideFlags}, the alien's second ask. */
+    /** The longword {@code CollideFlags} set to this mask: the alien's second ask. */
     private static final int NASTY_ATTACK = 0b11111111110111000001;
 
-    /** {@code move.l #n,CollideFlags} before the prowl's move, file by file. */
+    /** The longword {@code CollideFlags} is set to before the prowl's move, file by file. */
     /** {@code CollideFlags} as the last prowling caller left it. */
     private static int lastFlags;
 
@@ -489,7 +491,7 @@ public final class Enemy {
             return 0b11011111110111100001;
         }
         if (k == BIG_RED) {
-            // move.w into CollideFlags, a dc.l: the word is the high half, and
+            // a word written into CollideFlags, a longword: the word is the high half, and
             // the low half keeps the last long anyone wrote there
             return (0b110111100001 << 16) | (lastFlags & 0xffff);
         }
@@ -497,8 +499,8 @@ public final class Enemy {
     }
 
     /**
-     * {@code move.w 4(a0),d0 / sub.w #n,d0 / ext.l d0 / asl.l #7,d0 /
-     * move.l d0,newy}: the top of the thing, which is what it moves and
+     * The height word at offset 4, less a lift in 16 bits, sign-extended to a
+     * longword, shifted left seven and stored in {@code newy}: the top of the thing, which is what it moves and
      * collides with. It was the player's height here once, so every enemy
      * took its steps as if it stood where the player does.
      */
@@ -507,7 +509,7 @@ public final class Enemy {
         return (short) (lv.data.s16(base + Obj.HEIGHT) - lift) << 7;
     }
 
-    /** {@code move.w #80,d0} before {@code FindCloseRoom}. */
+    /** The distance handed to {@code FindCloseRoom}. */
     private static final int CLOSE_ROOM = 80;
     /** Which room a wide sprite is drawn in. */
     public CloseRoom closeRoom;
@@ -520,7 +522,7 @@ public final class Enemy {
         lv.data.setS16(base + Obj.SPRITE_SIZE, k.spriteSize());
         Traits t = k.traits();
         if (t.scale >= 0) {
-            lv.data.setS16(base + Obj.SCALE, t.scale);   // move.w #n,6(a0)
+            lv.data.setS16(base + Obj.SCALE, t.scale);   // the scale word at offset 6
         }
 
         // worry is counted down but its top bit kept, so a thing stays awake a
@@ -598,7 +600,7 @@ public final class Enemy {
 
     /** The frames a dead flyer falls through, and the one it lies in. */
     private static final int FALLING = 18, FALLEN = 19, SPLASHED = 20;
-    /** {@code move.w #20,ThirdTimer(a0)}: ticks to a falling frame. */
+    /** {@code ThirdTimer} set to 20: ticks to a falling frame. */
     private static final int FALL_FRAME = 20;
 
     /**
@@ -635,7 +637,7 @@ public final class Enemy {
         }
     }
 
-    /** {@code move.l #%1111111111111111111,CollideFlags}. */
+    /** {@code CollideFlags} with its low nineteen bits all set. */
     private static final int ANYTHING = 0b1111111111111111111;
 
     /**
@@ -670,7 +672,7 @@ public final class Enemy {
     /** Things that went through a teleporter, for checking. */
     public int teleported;
 
-    /** {@code jsr MoveObject}, with what each file sets before it. */
+    /** The call to {@code MoveObject}, with what each file sets before it. */
     private void move(Kind k, int base, int zone, boolean inTop, int oldX, int oldZ,
                       int newX, int newZ, int top) {
         boolean flies = k.traits().flies;
@@ -749,13 +751,13 @@ public final class Enemy {
             lv.data.setS16(base + Obj.FACING, facing);
         }
 
-        // muls TempFrames,d2: a step is its top speed times the frames elapsed
+        // a signed 16-by-16 multiply by TempFrames: a step is its top speed times the frames elapsed
         int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
         AlienControl.Position step = alien.goInDirection(oldX, oldZ, facing, speed);
 
         int top = topOf(k, base);
         int nx = step.x(), nz = step.z();
-        // move.l #n,CollideFlags / jsr Collision / tst.b hitwall / beq .canmove:
+        // CollideFlags set, then Collision; hitwall clear goes to .canmove:
         // bumping into something is the same as a wall -- stay, and choose a
         // new direction
         if (teleport(k, base, top)) {
@@ -779,7 +781,7 @@ public final class Enemy {
         stand(k, base);
 
         if (takeDamage(k, base, zone, false)) {
-            return;                                 // .noexplode, then rts
+            return;                                 // .noexplode, then return
         }
 
         // .keepsamedir: the walk timer, and a new direction when it runs out
@@ -853,8 +855,8 @@ public final class Enemy {
             there = false;
             zone = lv.data.s16(base + Obj.ZONE);
         } else if (collision != null && k == NASTY) {
-            // move.l #%100000,CollideFlags: the player first, and touching them
-            // is arriving -- st GotThere, and it bites from where it stands
+            // CollideFlags with player one alone: the player first, and touching
+            // them is arriving -- GotThere set, and it bites from where it stands
             if (collision.blocked(pt, k.type(), inTop, top, k.thingHeight(),
                                   oldX, oldZ, a.x(), a.z(), PLAYER1_ONLY)) {
                 stay = true;
@@ -869,7 +871,7 @@ public final class Enemy {
         if (!stay) {
             move(k, base, zone, inTop, oldX, oldZ, a.x(), a.z(), top);
             zone = mover.zone;
-            lv.data.setS16(base + Obj.FACING, a.facing());   // move.w AngRet,Facing
+            lv.data.setS16(base + Obj.FACING, a.facing());   // AngRet into Facing
         }
         stand(k, base);
 
@@ -909,9 +911,9 @@ public final class Enemy {
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
     }
 
-    /** {@code cmp.w #20,FourthTimer(a0) / bge .cantshoot}, and what it is reset to. */
+    /** {@code FourthTimer} at 20 or more, compared signed, goes to {@code .cantshoot}; and what it is reset to. */
     private static final int FIRE_BELOW = 20, FIRE_GAP = 30;
-    /** {@code move.w #50,ThirdTimer(a0)} when the attack timer runs right out. */
+    /** {@code ThirdTimer} set to 50 when the attack timer runs right out. */
     private static final int GIVE_UP = 50;
 
     /**
@@ -933,7 +935,8 @@ public final class Enemy {
     private void standAndFire(Kind k, int base, int frames, int zone,
                               boolean inTop, int px, int pz) {
         Traits t = k.traits();
-        // sub.w d0,FourthTimer(a0) / bgt.s .oktoshoot / move.w #50,ThirdTimer
+        // the frames come off FourthTimer in 16 bits; above nought goes to
+        // .oktoshoot, otherwise ThirdTimer is set to 50 first
         int wait = (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
         lv.data.setS16(base + Obj.FOURTH_TIMER, wait);
         if (wait <= 0) {
@@ -947,7 +950,8 @@ public final class Enemy {
         int z = lv.objectPointZ[pt];
         charged++;
 
-        // bsr ViewpointToDraw / asl.l #2,d0 / bne.s .notflfl / move.l #16,d0:
+        // ViewpointToDraw's side times four, as a longword; non-zero goes to
+        // .notflfl, nought becomes frame sixteen:
         // square on, it shows the frame it fires from instead of its front
         int side = alien.viewpointToDraw(x, z,
                 lv.data.s16(base + Obj.FACING) & 8190, px, pz);
@@ -964,7 +968,7 @@ public final class Enemy {
         int speed = Fixed.mul(lv.data.s16(base + Obj.MAX_SPEED), frames);
         AlienControl.Approach a = alien.headTowardsAng(x, z, px, pz, speed,
                                                        k.range());
-        lv.data.setS16(base + Obj.FACING, a.facing());  // move.w AngRet,Facing
+        lv.data.setS16(base + Obj.FACING, a.facing());  // AngRet into Facing
         stand(k, base);
 
         if (takeDamage(k, base, zone, true)) {
@@ -979,7 +983,7 @@ public final class Enemy {
             if (t.burst == 0) {
                 third = (rand.next() & t.coolMask) + t.coolBase;
             } else {
-                // sub.w #1,d0 / cmp.w #-3,d0 / bge.s .noreset
+                // one less, in 16 bits; -3 or above, compared signed, goes to .noreset
                 third = lv.data.s16(base + Obj.THIRD_TIMER) - 1;
                 if (third < -(t.burst - 1)) {
                     third = ((rand.next() >>> t.coolShift) & t.coolMask)
@@ -1004,7 +1008,8 @@ public final class Enemy {
     }
 
     /**
-     * {@code sub.w d0,SecTimer(a0) / bge.s .nohiss}: the noise a thing makes
+     * The frames come off {@code SecTimer} in 16 bits, and nought or above,
+     * compared signed, goes to {@code .nohiss}: the noise a thing makes
      * to itself, then a wait of three hundred to five hundred and fifty-five.
      *
      * @param sample which, or nought for one of the two howls
@@ -1026,7 +1031,7 @@ public final class Enemy {
      * The tree's {@code .findonefree} in {@code OtherNastyData}.
      *
      * The third pool of twenty records, straight after the enemy shots --
-     * jg.s finds it with {@code add.l #64*20,a2} and the level header does not
+     * jg.s finds it {@code 64*20} bytes on from the start of those and the level header does not
      * name it. The record is made an eyeball where the tree stands, facing the
      * way it faces, with ten lives, a top speed of five and all three timers at
      * a hundred. Its storey byte is not written, so it keeps whatever the
@@ -1061,7 +1066,7 @@ public final class Enemy {
                 lv.objectPointZ[to] = lv.objectPointZ[from];
             }
             lv.data.setS16(at + Obj.ZONE, lv.data.s16(tree + Obj.ZONE));
-            lv.data.setU8(at + Obj.WORRY, 0xff);       // st worry(a2)
+            lv.data.setU8(at + Obj.WORRY, 0xff);       // worry byte set to 255
             eyesSown++;
             return;
         }
@@ -1104,13 +1109,13 @@ public final class Enemy {
             return;
         }
         // ObjRotated, not the plain distance: across in whole units, along in
-        // half units (asl.l #2 against add.l d2,d2), so standing in front of
+        // half units (one is multiplied by four where the other is doubled), so standing in front of
         // the marine counts four times over and it misses far more often
         int pt = lv.data.s16(base + Obj.POINT);
         long needed = ((long) dist * dist) >> 6;
         if (objRotX != null && pt >= 0 && pt < objRotX.length) {
             int rx = objRotX[pt], rz = objRotZ[pt];
-            needed = (rx * rx + rz * rz) >> 6;      // muls / add.l / asr.l #6
+            needed = (rx * rx + rz * rz) >> 6;      // signed multiplies, a longword sum, shifted right six
         }
         for (int i = 0; i < t.pellets; i++) {
             if ((rand.next() & 0x7fff) << 2 > needed) {
@@ -1122,7 +1127,8 @@ public final class Enemy {
     }
 
     /**
-     * {@code asl.l #2,d0 / add.l alframe,d0 / move.l d0,8(a0)}.
+     * The side times four, plus {@code alframe}, as longwords, written as the
+     * longword at offset 8.
      *
      * One longword holds the graphic slot in its high word and the frame in its
      * low one, so the side times four, plus the shared walk step, plus the slot,
@@ -1130,7 +1136,8 @@ public final class Enemy {
      */
     private void drawAs(Kind k, int base, int side) {
         int base4 = k.traits().walkBase;
-        // move.l alframe,d0 / add.l #$F0012,d0: the eyeball has no sides, only
+        // alframe plus slot fifteen in the high word and eighteen in the low:
+        // the eyeball has no sides, only
         // the walk cycle added to frame eighteen
         int frame = base4 >= 0 ? base4 + walkFrame() : (side << 2) + walkFrame();
         lv.data.setS32(base + Obj.SLOT, (k.slot() << 16) | frame);
@@ -1149,21 +1156,21 @@ public final class Enemy {
         Traits t = k.traits();
         int hurt = raw;
         if (t.armour > 0) {
-            // asr.b #2,d2: a signed byte shift, so a hit of a hundred and
+            // the damage byte shifted right as a signed byte, so a hit of a hundred and
             // twenty-eight or more would come out negative -- no gun does that
             hurt = ((byte) raw) >> t.armour;
             if (hurt == 0) {
                 if (!t.armourFloor) {
-                    // beq .noscream, and damagetaken is not cleared: hits too
+                    // nought goes to .noscream, and damagetaken is not cleared: hits too
                     // small to count add up until together they do
                     return false;
                 }
-                hurt = 1;                           // moveq #1,d2
+                hurt = 1;                           // one at the least
             }
         }
         int lives = (byte) (lv.data.u8(base + Obj.NUM_LIVES) - hurt);
         if (lives > 0) {
-            // clr.b damagetaken(a0) is on this path alone. What is dying keeps
+            // damagetaken is cleared on this path alone. What is dying keeps
             // the byte, and nothing reads it again -- the dying frames never ask.
             lv.data.setU8(base + Obj.DAMAGE_TAKEN, 0);
             lv.data.setU8(base + Obj.NUM_LIVES, lives);
@@ -1173,14 +1180,14 @@ public final class Enemy {
 
         lv.data.setU8(base + Obj.NUM_LIVES, 0);
         killed++;
-        // cmp.b #1,d2 / ble .noexplode: a scratch that happens to be fatal
+        // damage of one or less, a signed byte compare, goes to .noexplode: a scratch that happens to be fatal
         // leaves a body, anything harder than that comes apart. The tree, the
         // eyeball and the big red thing have the test commented out and always
         // come apart.
         // A flyer comes apart in the air only if hit hard enough; else it falls.
         boolean explode = k.falls() ? hurt > t.goneAt
                                     : t.death != Death.BODY || hurt > 1;
-        // move.w #14,Samplenum / move.w #400,Noisevol when it comes apart --
+        // Samplenum 14 and Noisevol 400 when it comes apart --
         // three hundred for the worm -- and its own scream when it merely dies
         int boom = k == WORM ? 300 : 400;
         sound.play(explode ? Sound.SPLAT_POP : t.scream,
@@ -1188,12 +1195,13 @@ public final class Enemy {
         if (explode && bullets != null && sine != null) {
             int pt = lv.data.s16(base + Obj.POINT);
             if (pt >= 0 && pt < lv.objectPointX.length) {
-                // asr.w #2,d2 / tst.w d2 / bgt .ko / moveq #1,d2: a quarter of
-                // the damage in pieces, and never fewer than one -- or the fixed
-                // count the later files write instead, move.w #7,d2
+                // the damage shifted right two as a signed word, and one when that
+                // is not above nought (.ko otherwise): a quarter of the damage in
+                // pieces, and never fewer than one -- or the fixed count the
+                // later files write instead, seven
                 int pieces = t.pieces >= 0 ? t.pieces : Math.max(1, hurt >> 2);
-                // tree.s and bigredthing.s write move.w #9,d2 on the attack
-                // path and #7 when prowling
+                // tree.s and bigredthing.s write nine on the attack path and
+                // seven when prowling
                 if (attacking && (k == TREE || k == BIG_RED)) {
                     pieces = 9;
                 }
@@ -1206,14 +1214,15 @@ public final class Enemy {
                 return true;
             }
             case VANISH -> {
-                lv.data.setS16(base + Obj.ZONE, -1);    // move.w #-1,12(a0)
+                lv.data.setS16(base + Obj.ZONE, -1);    // zone word at offset 12
                 lv.data.setS16(base + Obj.GRAPHIC_ROOM, -1);
                 return true;
             }
             default -> { }
         }
-        // cmp.b #40,d2 / blt .noexplode: enough force and there is no body left
-        // to lie there. move.w #-1,12(a0) puts the record out of every zone,
+        // a damage byte of 40 or more, compared signed, does not go to
+        // .noexplode: enough force and there is no body left to lie there.
+        // Setting the zone word at offset 12 to -1 puts the record out of every zone,
         // which is how this game removes a thing. The worm's file compares
         // against eighty after its armour has quartered the hit, which nothing
         // reaches: a worm always leaves its body.
@@ -1232,7 +1241,7 @@ public final class Enemy {
             }
             return true;
         }
-        // the red alien's attack path skips the scream (blt .notgone); its
+        // the red alien's attack path skips the scream (a signed less-than branch to .notgone); its
         // prowl path plays it after the splat
         if (explode && (k != NASTY || !attacking)) {
             sound.play(t.scream, 0, 0, 200, 1, false);
@@ -1244,12 +1253,12 @@ public final class Enemy {
     }
 
     /**
-     * {@code move.b #4,16(a0)} and the four writes after it: the record that
+     * The type byte at offset 16 set to 4, and the four writes after it: the record that
      * was an enemy is now a key.
      *
-     * Type four, granting {@code %1000} -- condition bit three -- drawn as
-     * {@code $50003}, frame three of slot five, which is the keys sheet, at
-     * {@code $2020} in the world and {@code $1010} on the sheet. Nothing else
+     * Type four, granting eight -- condition bit three -- drawn as frame three
+     * of slot five, which is the keys sheet, with a scale word of 32 in each
+     * byte in the world and a size word of 16 in each byte on the sheet. Nothing else
      * changes, so the key lies where the thing fell and {@code ItsAKey} drops it
      * to the floor of that zone on its first frame.
      */
@@ -1272,7 +1281,7 @@ public final class Enemy {
     /** Things that turned into a key, for checking. */
     public int becameKeys;
 
-    /** {@code asr.l #7,d0 / sub.w #n,d0 / move.w d0,4(a0)}. */
+    /** The floor shifted right seven as a signed longword, less an offset in 16 bits, written as the height word at offset 4. */
     private void settle(int base, int zone, boolean inTop, int off) {
         if (zone < 0 || zone >= lv.zones.length) {
             return;
@@ -1280,7 +1289,7 @@ public final class Enemy {
         lv.data.setS16(base + Obj.HEIGHT, (short) (floorOf(zone, inTop) - off));
     }
 
-    /** {@code move.l ToZoneFloor(a1),d0 / asr.l #7,d0}, or the upper storey's. */
+    /** The longword {@code ToZoneFloor} shifted right seven, signed, or the upper storey's. */
     private int floorOf(int zone, boolean inTop) {
         if (zone < 0 || zone >= lv.zones.length) {
             return 0;
@@ -1291,7 +1300,7 @@ public final class Enemy {
 
     /**
      * {@code GetRand}: {@code Rand1} plus twenty-nine, exclusive-or
-     * {@code $5f37}, negated, rotated left five -- one sixteen-bit number,
+     * 24375, negated, rotated left five -- one sixteen-bit number,
      * shared by everything in the game that asks for one. In a single-player
      * game nothing reseeds it from the beam (only the two-player link does), so
      * it starts at 234 every time and runs the same sequence, with a period of
@@ -1299,16 +1308,16 @@ public final class Enemy {
      * {@code Rand1}.
      */
     public static final class Rand {
-        /** {@code Rand1: dc.w 234}. */
+        /** {@code Rand1}, a word the source starts at 234. */
         private int rand1 = 234;
 
         public int next() {
-            int d0 = (rand1 + 29) & 0xffff;         // add.w #29,d0
-            d0 ^= 0x5f37;                           // eor.w #$5f37,d0
-            d0 = -d0 & 0xffff;                      // neg.w d0
-            d0 = ((d0 << 5) | (d0 >>> 11)) & 0xffff;   // rol.w #5,d0
-            rand1 = d0;
-            return d0;
+            int r = (rand1 + 29) & 0xffff;         // plus 29, in 16 bits
+            r ^= 0x5f37;                           // exclusive-or 24375
+            r = -r & 0xffff;                      // negated, in 16 bits
+            r = ((r << 5) | (r >>> 11)) & 0xffff;   // rotated left five, within 16 bits
+            rand1 = r;
+            return r;
         }
     }
 }

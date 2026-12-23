@@ -12,12 +12,12 @@ package ab3d.game;
  * Two things stop a made-up password working. Six of the eight bytes carry a
  * parity bit in bit seven, which {@code GETPARITY} sets and {@code CHECKPARITY}
  * tests; and the byte holding the guns and the level is repeated as a checksum,
- * {@code eor #$b5 / neg / add #50}. Then the eight bytes are interleaved one bit
+ * exclusive-ored with 181, negated and fifty added, all on one byte. Then the eight bytes are interleaved one bit
  * at a time with their own reverse, complemented, so a single letter changed
  * moves bits in two places at once.
  *
- * This matters here for one reason beyond completeness: {@code playgame} does
- * {@code move.w MAXLEVEL,PLOPT}, and {@code MAXLEVEL} is only ever set from a
+ * This matters here for one reason beyond completeness: {@code playgame} copies
+ * {@code MAXLEVEL} into {@code PLOPT}, and {@code MAXLEVEL} is only ever set from a
  * password. The menu names the level but cannot choose it -- the password is the
  * choice.
  */
@@ -25,7 +25,7 @@ public final class Password {
 
     /** Eight bytes, sixteen letters. */
     public static final int BYTES = 8, LETTERS = 16;
-    /** {@code eor.b #%10110101,d0 / neg.b d0 / add.b #50,d0}. */
+    /** The checksum: the byte exclusive-ored with 181, negated, fifty added, all in eight bits. */
     private static final int CHECK_EOR = 0xb5, CHECK_ADD = 50;
 
     /**
@@ -55,7 +55,7 @@ public final class Password {
         value &= 0xff;
         for (int bit = 6; bit >= 0; bit--) {
             if ((value & (1 << bit)) != 0) {
-                value ^= 0x80;                       // bchg #7,value
+                value ^= 0x80;                       // bit seven flipped
             }
         }
         return value;
@@ -90,10 +90,12 @@ public final class Password {
         return b;
     }
 
-    /** {@code eor.b #%10110101,d0 / neg.b d0 / add.b #50,d0}. */
+    /** The checksum: exclusive-or with 181, negate, add fifty, each wrapping in a byte. */
     /**
-     * {@code CALCPASSWORD}'s guns: {@code sne d0} on the low byte, then
-     * {@code lsl.w #1}, four times, then {@code lsr.w #3 / and.b #%11110000}.
+     * {@code CALCPASSWORD}'s guns: the low byte set to all ones if the gun is
+     * held, all zeros if not, then the whole 16-bit word shifted left one -- four
+     * times, the last without the shift -- then the word shifted right three and
+     * only the top four bits of its low byte kept.
      * Each shift carries the earlier answers up into the high byte, so all four
      * survive, the first gun highest -- run as the original runs it.
      *
@@ -101,14 +103,14 @@ public final class Password {
      *              as {@link #decode} gives them back
      */
     static int gunBits(int flags) {
-        int d0 = 0;
+        int word = 0;
         for (int i = 3; i >= 0; i--) {
-            d0 = (d0 & 0xff00) | ((flags >> i & 1) != 0 ? 0xff : 0);   // sne d0
+            word = (word & 0xff00) | ((flags >> i & 1) != 0 ? 0xff : 0);   // low byte all ones or all zeros
             if (i > 0) {
-                d0 = (d0 << 1) & 0xffff;                                // lsl.w #1
+                word = (word << 1) & 0xffff;                                // whole word left one, in 16 bits
             }
         }
-        return (d0 >> 3) & 0xf0;
+        return (word >> 3) & 0xf0;
     }
 
     public static int check(int value) {
@@ -127,15 +129,15 @@ public final class Password {
         int[] pass = new int[BYTES];
         for (int i = 0; i < 4; i++) {
             int forwards = b[i] & 0xff;
-            int backwards = ~b[7 - i] & 0xff;            // not.b backwards
+            int backwards = ~b[7 - i] & 0xff;            // complemented, as a byte
             int mixed = 0;
             for (int k = 0; k < 8; k++) {
-                mixed = ((mixed << 1) | (forwards & 1)) & 0xffff;   // lsr/addx, alternating
+                mixed = ((mixed << 1) | (forwards & 1)) & 0xffff;   // one bit shifted out of each byte in turn, into the bottom
                 forwards >>= 1;
                 mixed = ((mixed << 1) | (backwards & 1)) & 0xffff;
                 backwards >>= 1;
             }
-            pass[i * 2] = (mixed >> 8) & 0xff;       // move.w mixed,(a2)+ is big-endian
+            pass[i * 2] = (mixed >> 8) & 0xff;       // the word is stored high byte first
             pass[i * 2 + 1] = mixed & 0xff;
         }
         StringBuilder out = new StringBuilder(LETTERS);
@@ -172,13 +174,13 @@ public final class Password {
                 forwards = ((forwards << 1) | (mixed & 1)) & 0xff;
                 mixed >>= 1;
             }
-            b[7 - i] = ~backwards & 0xff;                // not.b backwards / move.b backwards,-(a2)
+            b[7 - i] = ~backwards & 0xff;                // complemented, and stored from the end backwards
             b[i] = forwards;
         }
 
         for (int i : new int[]{0, 2, 3, 4, 5, 6}) {
             if (!parityOk(b[i])) {
-                return null;                      // bne illega
+                return null;                      // a parity mismatch goes to illega
             }
         }
         if (check(b[1]) != b[7]) {
@@ -188,7 +190,7 @@ public final class Password {
         for (int i = 0; i < 5; i++) {
             ammo[i] = (b[2 + i] & 0x7f) << 3;
         }
-        // GETSTATS: btst #7 / #6 / #5 / #4 into guns 1, 2, 4 and 7
+        // GETSTATS: bits seven, six, five and four into guns 1, 2, 4 and 7
         return new State(b[0] & 0x7f, b[1] & 0x0f, (b[1] >> 4) & 0x0f, ammo);
     }
 }

@@ -16,7 +16,7 @@ package ab3d.engine;
  */
 public final class BrightAnim {
 
-    /** {@code dc.w 999}: the value that sends a list back to its start. */
+    /** The word 999 that closes each list: the value that sends a list back to its start. */
     private static final int LOOP = 999;
 
     /** {@code PulseANIM}: a slow swing either side of the zone's own light. */
@@ -34,15 +34,15 @@ public final class BrightAnim {
         int[] a = new int[20 + 1 + 30 + 1 + 5 + 1];
         int at = 0;
         for (int i = 0; i < 20; i++) {
-            a[at++] = 10;                      // dcb.w 20,10
+            a[at++] = 10;                      // twenty words of ten
         }
         a[at++] = -10;
         for (int i = 0; i < 30; i++) {
-            a[at++] = 10;                      // dcb.w 30,10
+            a[at++] = 10;                      // thirty words of ten
         }
         a[at++] = -10;
         for (int i = 0; i < 5; i++) {
-            a[at++] = 10;                      // dcb.w 5,10
+            a[at++] = 10;                      // five words of ten
         }
         a[at++] = -10;
         return a;
@@ -70,7 +70,7 @@ public final class BrightAnim {
     public void tick() {
         for (int i = 0; i < LISTS.length; i++) {
             if (at[i] >= LISTS[i].length) {
-                at[i] = 0;                     // cmp.w #999,d0 / move.l (a4),a2
+                at[i] = 0;                     // on 999, back to the list's start
             }
             table[i] = LISTS[i][at[i]];
             at[i]++;
@@ -80,11 +80,10 @@ public final class BrightAnim {
     /**
      * {@code doallz}: what a brightness word is actually worth this frame.
      *
-     * <pre>
-     *   tst.w d2 / blt justbright        a negative word is taken as it is
-     *   lsr.w #8,d3 / tst.b d3 / beq     so is one with no animation byte
-     *   move.w -2(a4,d3.w*2),d2          otherwise the table decides
-     * </pre>
+     * A word negative as a signed sixteen bits goes to {@code justbright} and
+     * is taken as it is; so is one whose high byte, shifted down unsigned, is
+     * nought; otherwise the high byte indexes {@code BrightAnimTable} by words,
+     * starting one word before the table, so animation one is its first entry.
      */
     public int resolve(int word) {
         if (word < 0) {
@@ -94,7 +93,7 @@ public final class BrightAnim {
         if (kind == 0) {
             return word;
         }
-        int i = kind - 1;                      // the -2 in the indexed read
+        int i = kind - 1;                      // the one word before the table
         return i >= 0 && i < table.length ? table[i] : word;
     }
 

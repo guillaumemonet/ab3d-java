@@ -27,7 +27,8 @@ public final class BuiltTables {
      * {@code xtocopx}: the byte a column's colour register sits at.
      *
      * The copper list is the view buffer, and it is not flat: every thirty-two
-     * registers there is a {@code $106} pair between the banks. So a column's
+     * registers there is a move to the bank-select register ({@code BPLCON3})
+     * between the banks. So a column's
      * offset is its own number plus one for each bank it has passed, times the
      * four bytes a copper move takes. That is why the table steps by four but
      * jumps by eight at thirty-two and again at sixty-four.

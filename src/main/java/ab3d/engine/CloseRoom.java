@@ -13,7 +13,7 @@ import ab3d.data.Level;
  * near one's walls. So the worm, the flying alien and the robot ask instead:
  *
  * <ol>
- * <li>take a step of {@code d0} towards the viewer, and turn it a quarter --
+ * <li>take a step of the given distance towards the viewer, and turn it a quarter --
  *     a vector across the line of sight, as long as the thing is wide;</li>
  * <li>send a probe that far to one side and then to the other, through
  *     {@code MoveObject} with {@code exitfirst} set, so it stops at a wall,
@@ -32,7 +32,7 @@ import ab3d.data.Level;
  */
 public final class CloseRoom {
 
-    /** {@code move.l #100000,StepUpVal} and {@code StepDownVal}. */
+    /** {@code StepUpVal} and {@code StepDownVal}, both a hundred thousand. */
     private static final int ANY_STEP = 100000;
 
     private final Level lv;
@@ -46,11 +46,11 @@ public final class CloseRoom {
     public CloseRoom(Level level) {
         this.lv = level;
         this.probe = new MoveObject(level);
-        this.probe.exitFirst = true;               // st exitfirst
+        this.probe.exitFirst = true;               // exitfirst set to all ones
     }
 
     /**
-     * @param dist   {@code d0}: half the width to look across
+     * @param dist   the distance the caller passes: half the width to look across
      * @param extLen {@code extlen}, which is whatever the caller last set
      * @return the room to draw the thing in
      */
@@ -64,7 +64,7 @@ public final class CloseRoom {
         int x = lv.objectPointX[pt], z = lv.objectPointZ[pt];
         int y = lv.data.s16(base + Obj.HEIGHT) << 7;
 
-        // jsr HeadTowards with speed d0: a step that long towards the viewer
+        // HeadTowards at that speed: a step that long towards the viewer
         int dx = (short) (viewX - x), dz = (short) (viewZ - z);
         int len = (int) Math.sqrt((long) dx * dx + (long) dz * dz);
         if (len == 0) {
@@ -72,7 +72,8 @@ public final class CloseRoom {
         }
         int sx = Fixed.mul(dx, Math.min(dist, len)) / len;
         int sz = Fixed.mul(dz, Math.min(dist, len)) / len;
-        // sub.w newz from oldz into xd, newx less oldx into zd: a quarter turn
+        // xd is old z less new z, zd is new x less old x, as 16-bit
+        // differences: a quarter turn
         int xd = -sz, zd = sx;
 
         java.util.Set<Integer> passed = new java.util.HashSet<>();

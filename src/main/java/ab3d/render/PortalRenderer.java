@@ -23,7 +23,8 @@ import java.util.PriorityQueue;
  *
  * The engine projects into a 96 x 80 buffer that is doubled horizontally on its
  * way to the screen, with a focal length of 64 buffer columns and centres at
- * {@code add.w #47,d2} and {@code add.w #40,d5}. Working in displayed pixels
+ * forty-seven columns across and forty rows down, the two numbers the
+ * original adds to the projected coordinates. Working in displayed pixels
  * instead makes that a focal length of 128 and centres of (94, 40), and the
  * {@link Framebuffer} scale multiplies all four together so the field of view
  * never changes:

@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
  * Frame tables sit in the same file as pairs of words: the byte offset of the
  * frame's first column inside the pointer table, and a vertical offset that lets
  * two sprites share one block of columns -- the pickups declare
- * {@code dc.w 0,0} for the medikit and {@code dc.w 0,32} for the big gun, the
+ * the word pair 0, 0 for the medikit and 0, 32 for the big gun, the
  * same columns read thirty-two rows apart. Rather than hard-code them they are
  * parsed out of the assembly, where the offsets are written as arithmetic:
  * {@code 64*4}, {@code 64*3*4}, {@code (128+16)*4}.

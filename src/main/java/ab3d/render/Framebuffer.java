@@ -28,11 +28,11 @@ public final class Framebuffer {
      */
     public static final double BASE_FOCAL = 128.0;
     /**
-     * Horizontal centre of projection. The engine's {@code add.w #47,d2} is not
+     * Horizontal centre of projection. The forty-seven the engine adds to every column is not
      * quite the middle of its 96 columns, and that slight bias is kept.
      */
     public static final double BASE_CENTRE_X = 94.0;
-    /** Vertical centre, from the {@code add.w #40,d5} in the wall routine. */
+    /** Vertical centre, from the forty the wall routine adds to every row. */
     public static final double BASE_CENTRE_Y = 40.0;
 
     public final int scale;

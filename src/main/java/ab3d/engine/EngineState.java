@@ -11,11 +11,11 @@ import ab3d.data.Level;
  */
 public final class EngineState {
 
-    /** Columns the projection spans; {@code move.w #96,d2} clamps to this. */
+    /** Columns the projection spans; the projected column is clamped to this. */
     public static final int VIEW_COLUMNS = 96;
-    /** Horizontal centre, from {@code add.w #47,d2}. */
+    /** Horizontal centre, the forty-seven the projection adds to every column. */
     public static final int CENTRE_X = 47;
-    /** Vertical centre, from {@code add.w #40,d5}. */
+    /** Vertical centre, the forty the wall routine adds to every row. */
     public static final int CENTRE_Y = 40;
     /** Rows in the view. */
     public static final int VIEW_ROWS = 80;
@@ -67,7 +67,7 @@ public final class EngineState {
     /**
      * {@code ZoneBright}, the brightness of the zone being drawn. A surface adds
      * it to its own light before shading, so it is carried here rather than
-     * passed: {@code add.w ZoneBright,d6} in {@code itsafloordraw}.
+     * passed: {@code itsafloordraw} adds the {@code ZoneBright} word to its light.
      */
     public int zoneBright;
     /** {@code xwobxoff} and {@code xwobzoff}, the floor's share of the wobble. */
@@ -169,8 +169,8 @@ public final class EngineState {
      * blocks of thirty-two with one unused slot between them, which is why
      * {@code xtocopx} steps by four except at entries 32 and 64 where it steps
      * by eight, and why the floor routine walks thirty-two columns at a time and
-     * does {@code addq #4,a3} between blocks ({@code adda.w #33*4,a3} when it
-     * starts in the middle one). Anything that addresses a column with a plain
+     * steps its pointer an extra four bytes between blocks (thirty-three slots of
+     * four when it starts in the middle one). Anything that addresses a column with a plain
      * multiply lands in the gap at column 32 and is a column out from there on.
      */
     public static int columnWord(int column) {

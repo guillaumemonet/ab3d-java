@@ -74,7 +74,7 @@ public final class Ab3dGame extends SimpleApplication
     private static final int PANEL_HEIGHT = 96;
     private static final int VIEW_HEIGHT = 160;
     private static final int SCREEN_HEIGHT = VIEW_HEIGHT + PANEL_HEIGHT;
-    /** {@code move.w #52*256+64,borders}: where the view starts across. */
+    /** {@code borders}: 52 in the high byte, 64 in the low -- where the view starts across. */
     private static final int VIEW_LEFT = 64;
     private static final int VIEW_WIDTH = 192;
     /**
@@ -127,8 +127,9 @@ public final class Ab3dGame extends SimpleApplication
     private Hud panel;
     /**
      * {@code Energy} and {@code Ammo}, which jg.s reads afresh every frame:
-     * {@code move.w PLR1_energy,Energy}, and the ammunition from the selected
-     * gun's own record, {@code move.w (a6),d0 / asr.w #3,d0}.
+     * {@code PLR1_energy} copied into {@code Energy}, and the ammunition from the
+     * first word of the selected gun's own record, shifted right three bits as a
+     * signed 16-bit value.
      *
      * Medikits and ammunition clips move them. Nothing takes them down yet,
      * because that needs the shooting, but the path from the object to the bar
@@ -167,7 +168,7 @@ public final class Ab3dGame extends SimpleApplication
      * {@code -Dab3d.tell=door}: say what every press of the operate key meets.
      *
      * A door opens when the move into its wall is refused and the refusal sets
-     * {@code 14(a4)} on the wall's own line, which the door reads and clears in
+     * the word at offset fourteen of the wall's own line, which the door reads and clears in
      * the same frame. Three separate things can stop that: standing in a
      * different zone from the door, not actually being pushed into the wall, and
      * the door wanting a condition bit that is not set. From inside the game
@@ -393,25 +394,25 @@ public final class Ab3dGame extends SimpleApplication
         }
         int raw = KeyMap.raw(e.getKeyCode());
         if (raw == RAW_ESC) {
-            // tst.b $45(a5) / st MASTERQUITTING: back to the menu, no jingle,
+            // the Escape key's byte set: MASTERQUITTING set, back to the menu, no jingle,
             // no password (endnomusic)
             paused = false;
             shell.quitLevel();
             return;
         }
         if (raw == RAW_P) {
-            // tst.b $19(a5): the game stops until P again, or fire, is pressed
+            // the P key's byte: the game stops until P again, or fire, is pressed
             paused = !paused;
             keys.take(raw);
             return;
         }
         if (paused && raw == controls.key(Controls.Action.FIRE)) {
-            paused = false;                         // btst #7,$bfe001 / bne .waitpress
+            paused = false;                         // fire pressed (bit seven of the CIA port low) leaves .waitpress
             keys.take(raw);
             return;
         }
         if (raw == controls.key(Controls.Action.DUCK)) {
-            player.toggleDuck();                    // clr.b (a5,d7.w): once only
+            player.toggleDuck();                    // its key byte cleared: once only
             keys.take(raw);
         }
         // pickweap: the number keys one to five, through GUNVALS -- which is
@@ -419,7 +420,7 @@ public final class Ab3dGame extends SimpleApplication
         // player actually has, which is what the gotgun byte says
         if (raw >= 0x01 && raw <= GunData.GUNVALS.length && useTranscribed) {
             int slot = GunData.GUNVALS[raw - 1];
-            if (frame.gunData.has(slot)) {             // tst.b 7(a3,d2.w)
+            if (frame.gunData.has(slot)) {             // the gotgun byte, offset seven of its entry
                 frame.gunSelected = slot;      // PLR1_GunFrame is left alone
             }
         }
@@ -465,7 +466,7 @@ public final class Ab3dGame extends SimpleApplication
         int raw = KeyMap.raw(code);
 
         if (shell.waitingForKey()) {
-            shell.bindKey(raw);                     // move.b d1,(a1,d0.w)
+            shell.bindKey(raw);                     // the raw code as a byte into the action's slot
             return;
         }
         if (shell.typingPassword()) {
@@ -493,9 +494,9 @@ public final class Ab3dGame extends SimpleApplication
                 switch (shell.select()) {
                     case PLAY -> {
                         if (noise != null) {
-                            noise.music.stop();      // jsr mt_end
+                            noise.music.stop();      // mt_end
                         }
-                        // playgame: move.w MAXLEVEL,PLOPT, and SETPLAYERS makes
+                        // playgame: PLOPT takes MAXLEVEL, and SETPLAYERS makes
                         // the file name from it. A level won moved MAXLEVEL on,
                         // so the one loaded may not be the one just played.
                         loadLevel(shell.levelFile());
@@ -650,12 +651,13 @@ public final class Ab3dGame extends SimpleApplication
             }
             ammo = frame.gunData.shownAmmo(frame.gunSelected);
 
-            // The whole win condition: cmp.w (a0,d1.w*2),d0 / beq end, against
-            // ENDZONES. Losing is tst.w PLR1_energy / ble end, and the two meet
-            // at the same place -- only tst.w Energy / bgt wevewon tells them
-            // apart once they are there.
+            // The whole win condition: the zone equal to the level's 16-bit
+            // entry in ENDZONES goes to end. Losing is PLR1_energy at or below
+            // nought, signed 16-bit, going to the same end, and the two meet
+            // there -- only Energy above nought (wevewon) tells them apart
+            // once they are there.
             boolean atEnd = player.camera.zone == endZones.of(shell.maxLevel);
-            // tst.w Energy / bgt wevewon: reaching the end with no energy left
+            // Energy above nought, signed, for wevewon: reaching the end with no energy left
             // is still a loss
             boolean won = atEnd && energy > 0;
             if (atEnd || energy <= 0) {
@@ -724,7 +726,7 @@ public final class Ab3dGame extends SimpleApplication
     }
 
     /**
-     * {@code move.l #welldone,mt_data / st UseAllChannels / jsr mt_init}.
+     * {@code welldone} made {@code mt_data}, {@code UseAllChannels} set, then {@code mt_init}.
      *
      * Neither jingle is gated on the preference byte that keeps the background
      * music silent, so these are the two pieces of music this build actually
@@ -761,8 +763,8 @@ public final class Ab3dGame extends SimpleApplication
             return;                                 // DEFAULTGAME's own state
         }
         energy = got.energy();
-        frame.objectHandler.energy = energy;       // move.w d0,PLR1_energy
-        int[] flagged = {1, 2, 4, 7};               // btst #7, #6, #5, #4
+        frame.objectHandler.energy = energy;       // into PLR1_energy
+        int[] flagged = {1, 2, 4, 7};               // the original's bits 7, 6, 5, 4
         for (int i = 0; i < flagged.length; i++) {
             boolean has = (got.gunFlags() >> (3 - i) & 1) != 0;
             frame.gunData.setByte(flagged[i], GunData.GOT_GUN, has ? 0xff : 0);
@@ -897,7 +899,7 @@ public final class Ab3dGame extends SimpleApplication
         if (keys.down(controls.key(Controls.Action.FORCE_SIDESTEP))) {
             stepLeft = left;
             stepRight = right;
-            left = 255;                             // move.b #255,templeftkey
+            left = 255;                             // templeftkey set to 255
             right = 255;
         }
 

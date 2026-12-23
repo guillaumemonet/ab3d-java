@@ -22,31 +22,31 @@ import ab3d.data.Level;
  * bit one means halve the horizontal speed each time it does.
  *
  * {@code EnemyFlags} is what a bullet may hit, as a bit per type. The player's
- * carry the same mask the aim uses; an enemy's carry {@code %100000100000},
- * which is bits five and eleven -- the two players and nothing else. So enemy
+ * carry the same mask the aim uses; an enemy's carry a mask with only bits five and eleven
+ * set -- the two players and nothing else. So enemy
  * fire cannot hit other enemies, and the same loop serves both.
  */
 public final class Bullets {
 
-    /** {@code move.w #19,d1}: twenty records in each pool. */
+    /** Twenty records in each pool: the search counts down from nineteen. */
     public static final int POOL = 20;
-    /** {@code cmp.l #10*128,d0}: how close to a surface counts as hitting it. */
+    /** How close to a surface counts as hitting it, compared on the full 32 bits. */
     private static final int SURFACE = 10 * 128;
-    /** {@code move.l #10*128,thingheight} and the steps a bullet is given. */
+    /** The height a bullet is given as a moving thing, and its steps up and down. */
     private static final int THING_HEIGHT = 10 * 128;
     private static final int STEP_UP = 0, STEP_DOWN = 0x1000000;
-    /** {@code move.w #%0000010000000000,wallflags}. */
+    /** The wall flags a bullet moves with: bit ten alone. */
     private static final int WALL_FLAGS = 0b0000010000000000;
-    /** {@code cmp.l #10*256,d6}: gravity does not build past this. */
+    /** Gravity does not build the fall speed past this (a 32-bit compare). */
     private static final int MAX_FALL = 10 * 256;
-    /** {@code cmp.w #20*128,d0}: how steeply a shot may be aimed. */
+    /** How steeply a shot may be aimed, compared as a signed word. */
     private static final int MAX_RISE = 20 * 128;
-    /** {@code add.w #40,d0}: slack on the swept test against a target. */
+    /** Slack added to the flight length on the swept test against a target. */
     private static final int SWEEP_SLACK = 40;
-    /** {@code move.l #%100000100000,EnemyFlags(a5)}: the two players. */
+    /** The {@code EnemyFlags} of an enemy's shot: bits five and eleven, the two players. */
     public static final int HITS_PLAYERS = 0b100000100000;
 
-    /** {@code btst #0,shotflags+1(a0)} and {@code btst #1}. */
+    /** Bits nought and one of the low byte of the shot flags: bounce, and slow on bounce. */
     private static final int FLAG_BOUNCE = 1, FLAG_SLOW = 2;
 
     private final Level lv;
@@ -194,7 +194,7 @@ public final class Bullets {
         return true;
     }
 
-    /** {@code sub.w #20,d1}: the enemies aim a little above the player's middle. */
+    /** Taken off the aim height: the enemies aim a little above the player's middle. */
     private static final int AIM_ABOVE = 20;
 
     /** The height enemy shots are aimed at. */
@@ -261,7 +261,7 @@ public final class Bullets {
         }
     }
 
-    /** {@code add.l #15*128,d1}: what a missed shot was aimed at. */
+    /** Added to the player's height for what a missed shot was aimed at. */
     private static final int MISS_DROP = 15 * 128;
 
     /**
@@ -282,9 +282,9 @@ public final class Bullets {
                   (short) (dz + (Fixed.mul(dx, astray) >> 16)), (aim << 7) - y);
     }
 
-    /** {@code move.b #3,shotsize(a5)} and {@code move.b #7,shotpower(a5)}. */
+    /** The flame's shot number (the plasma bolt's pictures) and its damage. */
     public static final int FLAME_SHOT = 3, FLAME_POWER = 7;
-    /** {@code sub.w #80,d0}: the flame leaves this far above the pipe's height. */
+    /** Taken off the pipe's height: the flame leaves this far above it. */
     public static final int FLAME_RISE = 80;
 
     /**
@@ -293,7 +293,8 @@ public final class Bullets {
      * Nothing about it is aimed. The pipe points the way the level editor
      * faced it, perpendicular to its wall, and the flame goes that way level --
      * no vertical speed, no gravity -- at a sixteenth of the sine table's unit
-     * per frame: {@code asl.l #4 / swap}, which leaves the sine's top four bits,
+     * per frame: the sine is shifted left four places and only its high word kept,
+     * which leaves the sine's top four bits,
      * up to seven units a frame. It is drawn with the plasma bolt's pictures,
      * does seven damage, and may hit only the players.
      *
@@ -305,11 +306,11 @@ public final class Bullets {
         int base = free(lv.ptrEnemyShots);
         if (base < 0) {
             refused++;
-            return false;                            // dbra runs out: rts
+            return false;                            // the pool search ran out: no flame
         }
-        int y = (short) (height - FLAME_RISE) << 7;    // ext.l / asl.l #7
-        // ext.l d1 / asl.l #4,d1 / swap d1 / move.w d1,shotxvel(a5): the word
-        // written is the high half of the sixteen-sixteen velocity
+        int y = (short) (height - FLAME_RISE) << 7;    // sign-extended, then shifted left seven
+        // the sine, sign-extended to 32 bits and shifted left four, has its high
+        // word written as the high half of the sixteen-sixteen velocity
         int vx = (int) (((long) (short) dirX << 4) >> 16);
         int vz = (int) (((long) (short) dirZ << 4) >> 16);
         put(base, x, z, y, zone, inTop, vx << 16, vz << 16, 0, HITS_PLAYERS);
@@ -347,12 +348,12 @@ public final class Bullets {
         lv.data.setS16(base + Obj.ZONE, zone);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, zone);
         lv.data.setU8(base + Obj.IN_TOP, inTop ? 0xff : 0);
-        lv.data.setU8(base + Obj.WORRY, 0xff);       // st worry(a0)
+        lv.data.setU8(base + Obj.WORRY, 0xff);       // worry set to all ones
         lv.data.setU8(base + Obj.TYPE, 2);
     }
 
     /**
-     * {@code move.b #1,shotstatus(a0)}: it stops being a bullet and starts
+     * Shot status set to one: it stops being a bullet and starts
      * being an explosion.
      *
      * The record stays in the pool and in the world, playing out its burst list
@@ -388,7 +389,7 @@ public final class Bullets {
         }
     }
 
-    /** {@code add.w #50,d0}: the shot numbers of the pieces of a body. */
+    /** Added to the piece number: the shot numbers of the pieces of a body. */
     private static final int FIRST_PIECE = 50;
 
     /**
@@ -406,12 +407,12 @@ public final class Bullets {
         if (at >= list.length) {
             burstsDone++;
             retire(base);
-            return;                                  // cmp.w #-1,d2
+            return;                                  // the list's -1 end marker
         }
         lv.data.setS16(base + Obj.SPRITE_SIZE, anims.burstSize(shot));
         BulletAnims.Step step = list[at];
         lv.data.setU8(base + Obj.SHOT_ANIM, at + 1);
-        lv.data.setS16(base + Obj.SCALE, step.size());    // move.w d2,6(a0)
+        lv.data.setS16(base + Obj.SCALE, step.size());    // the step's size word
         lv.data.setS16(base + Obj.SLOT, step.slot());
         lv.data.setS16(base + Obj.FRAME, step.frame());
         lv.data.setS16(base + Obj.HEIGHT,
@@ -434,13 +435,13 @@ public final class Bullets {
     private void fly(int base, int shot) {
         BulletAnims.Step[] list = anims.flight(shot);
         if (list.length == 0) {
-            return;                                  // dc.l 0,0: nothing to show
+            return;                                  // an empty (all-zero) list: nothing to show
         }
         lv.data.setS16(base + Obj.SPRITE_SIZE, anims.flyingSize(shot));
         int at = lv.data.u8(base + Obj.SHOT_ANIM);
-        lv.data.setU8(base + Obj.SHOT_ANIM, at + 1);   // add.b #1,shotanim(a0)
+        lv.data.setU8(base + Obj.SHOT_ANIM, at + 1);   // byte counter, bumped first
         if (at >= list.length) {
-            lv.data.setU8(base + Obj.SHOT_ANIM, 0);    // bge.s notdoneanim
+            lv.data.setU8(base + Obj.SHOT_ANIM, 0);    // the end marker: back to step nought
             at = 0;
         }
         BulletAnims.Step step = list[at];
@@ -451,14 +452,14 @@ public final class Bullets {
                        lv.data.s32(base + Obj.ACC_YPOS) + (step.rise() << 7));
     }
 
-    /** {@code cmp.w #31,d3 / bgt}: eight units each, past the first thirty-two. */
+    /** Signed compare, beyond thirty-one is out: eight units each, past the first thirty-two. */
     private static final int BLAST_REACH = 31;
     /**
-     * {@code add.w 32,d3}: what the distance is taken from.
+     * What the distance is taken from.
      *
-     * The {@code #} is missing, so the original adds the word stored at address
-     * thirty-two rather than the number. On the Amiga that word is the top half
-     * of an address in its ROM, $00F8. The damage, worked out from the result and
+     * The original meant to add the number thirty-two but, through a typo, adds
+     * the word stored at memory address thirty-two instead. On the Amiga that
+     * word is the top half of an address in its ROM, two hundred and forty-eight. The damage, worked out from the result and
      * then capped at the explosion's force, is therefore the full force for
      * everything within reach: a blast here has an edge, not a slope.
      */
@@ -529,9 +530,9 @@ public final class Bullets {
         return (int) root;
     }
 
-    /** {@code move.w #3,d6} and {@code move.w #2,d7}: four rings of three. */
+    /** Two nested countdown loops, of four and three: four rings of three. */
     private static final int FIRST_RING = 2, LAST_RING = 5, IN_A_RING = 3;
-    /** {@code move.w #80,extlen} and {@code move.b #1,awayfromwall}. */
+    /** The fireball's {@code extlen} and its {@code awayfromwall} flag. */
     private static final int FIREBALL_WIDTH = 80, FIREBALL_STANDOFF = 1;
 
     /**
@@ -579,7 +580,7 @@ public final class Bullets {
     }
 
     /**
-     * {@code add.b d5,damagetaken(a2)}.
+     * The damage added to {@code damagetaken} as a byte.
      *
      * A byte, and it wraps as the original's does: two rockets landing in the
      * same pass can come to more than two hundred and fifty-five and leave the
@@ -635,10 +636,10 @@ public final class Bullets {
     /** Pieces thrown by {@code ExplodeIntoBits}, for checking. */
     public int bits;
 
-    /** {@code move.l #%1111111111110111100001,d7}: what a blast may reach. */
+    /** The type mask of what a blast may reach (a 32-bit bit test per type). */
     private static final int BLAST_TARGETS = 0b1111111111110111100001;
 
-    /** {@code move.w #-1,12(a0)}: the record goes back to the pool. */
+    /** The zone word set to -1: the record goes back to the pool. */
     private void retire(int base) {
         lv.data.setS16(base + Obj.ZONE, -1);
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, -1);
@@ -793,7 +794,7 @@ public final class Bullets {
         }
     }
 
-    /** {@code btst #1,shotflags+1(a0)}: half the speed lost on every bounce. */
+    /** Bit one of the shot flags' low byte: half the speed lost on every bounce. */
     private void slow(int base) {
         if ((lv.data.s16(base + Obj.SHOT_FLAGS) & FLAG_SLOW) != 0) {
             lv.data.setS32(base + Obj.SHOT_XVEL, lv.data.s32(base + Obj.SHOT_XVEL) >> 1);
@@ -827,7 +828,7 @@ public final class Bullets {
     private boolean hitSomething(int base, int oldX, int oldZ, int newX, int newZ) {
         int mask = lv.data.s32(base + Obj.ENEMY_FLAGS);
         if (mask == 0) {
-            return false;   // tst.l EnemyFlags / beq: a gib hits nothing at all
+            return false;   // a zero EnemyFlags: a gib hits nothing at all
         }
         int xdiff = (short) (newX - oldX);
         int zdiff = (short) (newZ - oldZ);
@@ -840,21 +841,21 @@ public final class Bullets {
         for (int i = 0; i < lv.objects.size(); i++) {
             int at = lv.ptrObjects + i * Obj.SIZE;
             if (lv.data.s16(at + Obj.POINT) < 0) {
-                break;                               // tst.w (a3) / blt
+                break;                               // a negative point ends the list
             }
             if (lv.data.s16(at + Obj.ZONE) < 0) {
                 continue;
             }
             int type = lv.data.u8(at + Obj.TYPE);
             if (type > 31 || (mask & (1 << type)) == 0) {
-                continue;                            // btst d1,d7
+                continue;                            // the type's bit is not in the mask
             }
             if (lv.data.u8(at + Obj.NUM_LIVES) == 0) {
                 continue;
             }
             int dh = Math.abs((short) (myHeight - lv.data.s16(at + Obj.HEIGHT)));
             if (dh > boxes.height(type)) {
-                continue;                            // cmp.w 2(a6),d2 / bgt
+                continue;                            // past the box's half height, signed
             }
             int pt = lv.data.s16(at + Obj.POINT);
             if (pt < 0 || pt >= lv.objectPointX.length) {

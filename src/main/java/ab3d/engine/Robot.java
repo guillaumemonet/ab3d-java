@@ -8,7 +8,7 @@ import ab3d.data.SineTable;
  * {@code ItsARobot}, from source/robot.s: one of them, in the eighth level.
  *
  * It shares nothing with the other enemy files but their outline. It is a
- * model, not a sprite -- {@code $ff} in its scale byte -- so it has no sides to
+ * model, not a sprite -- 255 in its scale byte -- so it has no sides to
  * pick between, only a facing the model turns by and a frame of its walk.
  * And it does not walk in whatever direction it faces: it has a heading it
  * wants, and steers towards it.
@@ -40,30 +40,30 @@ import ab3d.data.SineTable;
  */
 public final class Robot {
 
-    /** {@code cmp.b #6,d0 / beq JUMPROBOT}. */
+    /** The type byte that sends the dispatch to {@code JUMPROBOT}. */
     public static final int TYPE = 6;
-    /** {@code move.w #10,maxspd(a0)}: written every frame, whatever the level says. */
+    /** The {@code maxspd} word: written every frame, whatever the level says. */
     private static final int TOP_SPEED = 10;
-    /** {@code cmp.w #43,d0}: the shared walk counter, shown at half rate. */
+    /** Where the shared walk counter wraps back to nought: shown at half rate. */
     private static final int ANIM_LENGTH = 43;
-    /** {@code move.w #160,extlen} and the rest of what it moves with. */
+    /** The {@code extlen} it moves with, and the rest of what it moves with. */
     private static final int EXT_LEN = 160, THING_HEIGHT = 160 * 128;
     private static final int STEP = 20 * 256, AWAY_FROM_WALL = 2;
-    /** {@code sub.w #120,d0}: how far above its floor it stands. */
+    /** Taken off the floor height as a word: how far above its floor it stands. */
     private static final int STAND_OFF = 120;
-    /** {@code sub.w #40*128,d0}: where its feet are for the step tests. */
+    /** Forty times 128 off its height: where its feet are for the step tests. */
     private static final int FEET = 40 * 128;
-    /** {@code move.w #300,Range}. */
+    /** The {@code Range} handed to {@code HeadTowardsAng}. */
     private static final int RANGE = 300;
-    /** {@code move.w #120,d3} and {@code #240}: the turn a frame. */
+    /** A hundred and twenty prowling and two hundred and forty attacking: the turn a frame. */
     private static final int PROWL_TURN = 120, ATTACK_TURN = 240;
-    /** {@code cmp.l #$20000000,d1}: a dot product of a half, sixty degrees. */
+    /** Two to the twenty-ninth, against the long dot product: a half, sixty degrees. */
     private static final int WALK_DOT = 0x20000000;
-    /** {@code asr.b #4,d2}. */
+    /** The damage byte is shifted right four, keeping its sign. */
     private static final int ARMOUR = 4;
-    /** {@code move.w #120,d0 / bsr ComputeBlast} prowling, {@code #400} attacking. */
+    /** The radius handed to {@code ComputeBlast}: 120 prowling, 400 attacking. */
     private static final int PROWL_BLAST = 120, ATTACK_BLAST = 400;
-    /** {@code move.b #4,SHOTTYPE}: the grenade. */
+    /** The {@code SHOTTYPE} it fires: the grenade. */
     private static final int SHOT_TYPE = 4, SHOT_POWER = 10, SHOT_SPEED = 16,
                               SHOT_SHIFT = 3;
 
@@ -78,7 +78,7 @@ public final class Robot {
     public GunData guns;
     public Sound sound = Sound.SILENT;
 
-    /** {@code move.w #100,d0} before {@code FindCloseRoom}. */
+    /** The distance handed to {@code FindCloseRoom}. */
     private static final int CLOSE_ROOM = 100;
     /** Which room the model is drawn in. */
     public CloseRoom closeRoom;
@@ -101,22 +101,23 @@ public final class Robot {
     /** One frame of the robot. */
     public void update(int base, int frames, int px, int pz, int py,
                        int playerZone, boolean playerInTop) {
-        // sub.w #2048,d0 / and.w #8190,d0: into the steering's own frame
+        // 2048 off as a word, then masked to an even value under 8192:
+        // into the steering's own frame
         int facing = (short) (lv.data.s16(base + Obj.FACING) - 2048) & 8190;
         lv.data.setS16(base + Obj.FACING, facing);
-        // sub.b #1,worry(a0): plain, unlike the others' kept top bit
+        // worry less one, as a byte that wraps: plain, unlike the others' kept top bit
         lv.data.setU8(base + Obj.WORRY, (lv.data.u8(base + Obj.WORRY) - 1) & 0xff);
 
         int zone = lv.data.s16(base + Obj.ZONE);
         if (zone < 0 || zone >= lv.zones.length) {
             return;                                    // .notthisone
         }
-        // move.w #100,d0 / jsr FindCloseRoom / clr.b exitfirst: the robot asks
+        // FindCloseRoom at a hundred, exitfirst cleared: the robot asks
         // once, at the top, and nothing after writes GraphicRoom again
         lv.data.setS16(base + Obj.GRAPHIC_ROOM, closeRoom == null ? zone
                 : closeRoom.find(base, CLOSE_ROOM, EXT_LEN, px, pz));
         if (lv.data.u8(base + Obj.NUM_LIVES) == 0) {
-            // .onfloordead: move.b #-1,16(a0) -- out of the dispatch for good.
+            // .onfloordead: the type byte set to 255 -- out of the dispatch for good.
             // Nothing reaches it: the robot is a key before its lives read nought.
             lv.data.setU8(base + Obj.TYPE, 0xff);
             return;
@@ -127,7 +128,7 @@ public final class Robot {
         if (robFrame >= ANIM_LENGTH) {
             robFrame = 0;
         }
-        lv.data.setS16(base + Obj.FRAME, robFrame >> 1);   // asr.w #1,d0
+        lv.data.setS16(base + Obj.FRAME, robFrame >> 1);   // halved
 
         boolean sees = (lv.data.u8(base + Obj.FLAGS) & Obj.SEES_PLAYER1) != 0;
         if (sees) {
@@ -178,7 +179,7 @@ public final class Robot {
             return;
         }
 
-        // move.b #1,17(a0) when it sees, and nothing when it does not: the
+        // the sight byte set to one when it sees, and nothing when it does not: the
         // prowl never clears the flag, only the attack does
         if (alien.canItBeSeen(alien.spotOf(base), new AlienControl.Spot(
                 playerZone, playerInTop, px, pz, py >> 7))) {
@@ -211,7 +212,8 @@ public final class Robot {
 
         zone = moveTo(base, zone, oldX, oldZ, a.x(), a.z());
         facing = steer(base, facing, sinRet, cosRet, ATTACK_TURN);
-        // sgt.s canshootgun: only facing the player, within sixty degrees
+        // canshootgun only on a dot product strictly above the threshold,
+        // signed: only facing the player, within sixty degrees
         boolean canShoot = lastDot > WALK_DOT;
 
         int got = hurt(base, zone, ATTACK_BLAST);
@@ -222,7 +224,7 @@ public final class Robot {
                 && lv.data.s16(base + Obj.FOURTH_TIMER) < 20) {
             lv.data.setS16(base + Obj.FOURTH_TIMER, 50);
             int third = lv.data.s16(base + Obj.THIRD_TIMER) - 1;
-            if (third < -1) {                          // cmp.w #-1,d0 / bge
+            if (third < -1) {                          // signed, below minus one only
                 third = ((rand.next() >>> 4) & 127) + 150;
             }
             lv.data.setS16(base + Obj.THIRD_TIMER, third);
@@ -230,7 +232,7 @@ public final class Robot {
             fire(base, px, pz);
         }
 
-        // .cantshoot: move.b #0,17(a0), then look again
+        // .cantshoot: the sight byte cleared, then look again
         boolean sees = alien.canItBeSeen(alien.spotOf(base), new AlienControl.Spot(
                 playerZone, playerInTop, px, pz, py >> 7));
         lv.data.setU8(base + Obj.FLAGS, sees ? Obj.SEES_PLAYER1 : 0);
@@ -243,7 +245,7 @@ public final class Robot {
     /**
      * {@code .turnlefty} / {@code .turnrighty} and {@code .canwalk}.
      *
-     * @return the new facing, {@code and.w #8191} -- odd values and all, which
+     * @return the new facing, masked to under 8192 -- odd values and all, which
      *         is what the file writes
      */
     private int steer(int base, int facing, int sinT, int cosT, int turn) {
@@ -272,7 +274,8 @@ public final class Robot {
     /** {@code GoInDirection} or {@code HeadTowardsAng}, then {@code MoveObject}. */
     private int moveTo(int base, int zone, int oldX, int oldZ, int newX, int newZ) {
         int pt = lv.data.s16(base + Obj.POINT);
-        // ext.l / asl.l #7 / sub.w #40*128,d0: a word subtraction on a long, so
+        // the height word sign-extended and shifted up seven, then forty times
+        // 128 taken off the low word alone: a word subtraction on a long, so
         // the borrow out of the low word is lost
         int y = lv.data.s16(base + Obj.HEIGHT) << 7;
         int feet = (y & 0xffff0000) | ((y - FEET) & 0xffff);
@@ -307,7 +310,7 @@ public final class Robot {
     private int hurt(int base, int zone, int blast) {
         int hurt = ((byte) lv.data.u8(base + Obj.DAMAGE_TAKEN)) >> ARMOUR;
         if (hurt == 0) {
-            return NONE;                               // beq .noscream
+            return NONE;                               // nought: .noscream
         }
         int lives = (byte) (lv.data.u8(base + Obj.NUM_LIVES) - hurt);
         lv.data.setU8(base + Obj.NUM_LIVES, lives & 0xff);
@@ -326,7 +329,7 @@ public final class Robot {
         return KEY;
     }
 
-    /** {@code jsr FireAtPlayer1} with a grenade: lobbed, and it bounces. */
+    /** A call to {@code FireAtPlayer1} with a grenade: lobbed, and it bounces. */
     private void fire(int base, int px, int pz) {
         shots++;
         if (bullets == null || bullets.enemyShotFree()) {   // only with a free record

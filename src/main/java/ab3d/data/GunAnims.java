@@ -6,15 +6,15 @@ import java.io.IOException;
  * {@code GunAnims} and the frame lists it points at, from source/jg.s.
  *
  * The table is a pointer and a count per weapon, and {@code Player1Shot} reads
- * the count with {@code move.b 7(a0,d0.w*8)} -- byte seven of an eight-byte
+ * the count as a single byte, indexed by the weapon times eight -- byte seven of an eight-byte
  * entry, which is the low byte of the second longword. That count is what
  * {@code PLR1_GunFrame} is set to when a shot goes, and it counts down to
  * nothing; the list is indexed by it directly.
  *
  * For every weapon the count is one less than its list is long, so the animation
  * runs from its last step back to its first. The shotgun's is the one worth
- * reading in the source rather than guessing: {@code dc.w 0} followed by four
- * {@code dcb.w} runs and a final step, sixty-four entries whose count is written
+ * reading in the source rather than guessing: a single word of nought followed
+ * by four runs of repeated words and a final step, sixty-four entries whose count is written
  * as {@code 12+19+11+20+1}.
  */
 public final class GunAnims {
@@ -73,7 +73,7 @@ public final class GunAnims {
         }
     }
 
-    /** {@code move.w (a1,d0.w*2),d7}: the row this weapon is drawn from. */
+    /** The word of {@code GUNYOFFS} indexed by the weapon: the row this weapon is drawn from. */
     public int yOffset(int gun) {
         return gun >= 0 && gun < yOffsets.length ? yOffsets[gun] : 0;
     }
@@ -84,7 +84,7 @@ public final class GunAnims {
     }
 
     /**
-     * {@code move.b 7(a0,d0.w*8),MaxFrame}: what a shot sets the counter to.
+     * Byte seven of the weapon's entry, copied into {@code MaxFrame}: what a shot sets the counter to.
      *
      * Taken as the list's length less one rather than from the table's own
      * number, because the two agree for all six real weapons and this way the

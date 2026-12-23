@@ -22,11 +22,11 @@ import ab3d.data.Zone;
  */
 public final class ObjectHandler {
 
-    /** {@code tst.b worry(a0)}: offset of the byte jg.s arms. */
+    /** Offset of the {@code worry} byte that jg.s arms and each routine tests. */
     private static final int WORRY = 62;
-    /** {@code ObjInTop(a0)}. */
+    /** Offset of {@code ObjInTop}, the byte that says the object is on the upper storey. */
     private static final int OBJ_IN_TOP = 63;
-    /** {@code move.w 12(a0),GraphicRoom(a0)}. */
+    /** The zone word at twelve, copied word for word into {@code GraphicRoom} at twenty-six. */
     private static final int IN_PLAY_ZONE = 12, GRAPHIC_ROOM = 26;
     /** The type byte and, for a key, the condition bits it grants. */
     private static final int TYPE = 16, GRANTS = 17;
@@ -34,23 +34,23 @@ public final class ObjectHandler {
     /** The dispatch values {@code ObjectHandler} branches on. */
     public static final int TYPE_NASTY = 0, TYPE_MEDIKIT = 1, TYPE_GUN = 3,
                             TYPE_KEY = 4, TYPE_AMMO = 9;
-    /** {@code HealFactor EQU 18} and {@code AmmoType EQU 18}: the same word. */
+    /** {@code HealFactor} and {@code AmmoType} are both declared at offset eighteen: the same word. */
     private static final int EXTRA = 18;
-    /** {@code move.w #$0f0f,14(a0)}: what a clip draws as, whatever the file says. */
+    /** Fifteen by fifteen, written into the size word at fourteen: what a clip draws as, whatever the file says. */
     private static final int CLIP_SIZE = 0x0f0f;
     /**
-     * {@code AMGR: dc.w 3,4,5,0,29,0,0,28}.
+     * {@code AMGR}, a table of the eight words 3, 4, 5, 0, 29, 0, 0, 28.
      *
      * The box a clip draws as, indexed by the gun it feeds -- the same order as
      * the gun records. Three of the eight are nought because three of the guns
      * have no clip anyone ever placed.
      */
     private static final int[] AMMO_GRAPHIC = {3, 4, 5, 0, 29, 0, 0, 28};
-    /** {@code cmp.w #127,PLR1_energy}. */
+    /** The ceiling {@code PLR1_energy} is compared against, as a signed word. */
     public static final int ENERGY_MAX = 127;
-    /** {@code move.l #100*100,d2 / jsr CheckHit}: squared, so no root is taken. */
+    /** The reach handed to {@code CheckHit} as a hundred times a hundred: squared, so no root is taken. */
     private static final int REACH = 100;
-    /** {@code move.w #$0f0f,14(a0)}: the sprite size a key always has. */
+    /** Fifteen by fifteen, written into the size word at fourteen: the sprite size a key always has. */
     private static final int KEY_SIZE = 0x0f0f;
 
     private final Level lv;
@@ -90,9 +90,9 @@ public final class ObjectHandler {
     }
 
     /**
-     * The jg.s loop: {@code or.b #127,worry(a0)} for everything in view.
+     * The jg.s loop: 127 is ORed into the {@code worry} byte of everything in view.
      *
-     * The bitmap is a byte per eight zones and the test is {@code btst}, but a
+     * The bitmap is a byte per eight zones and the test is a bit test, but a
      * set of zone numbers says the same thing. Note that the byte is only ever
      * set here -- a branch that has finished with an object clears it itself, so
      * one that no-one handles stays armed until it leaves the view.
@@ -102,17 +102,17 @@ public final class ObjectHandler {
         for (Zone.GraphEntry e : here.graphics) {
             int z = e.graphNumber();
             if (z >= 0 && z < awake.length) {
-                awake[z] = true;                       // bset d1,(a1,d0.w)
+                awake[z] = true;                       // the zone's bit set in the bitmap
             }
         }
         for (int i = 0; i < lv.objects.size(); i++) {
             int base = lv.ptrObjects + i * GameObject.SIZE;
             if (lv.data.s16(base) < 0) {
-                break;                                 // move.w (a0),d0 / blt
+                break;                                 // a negative first word ends the list
             }
             int zone = lv.data.s16(base + IN_PLAY_ZONE);
             if (zone < 0 || zone >= awake.length || !awake[zone]) {
-                continue;                              // blt .doallobs / beq
+                continue;                              // no zone, or a zone out of view
             }
             lv.data.setU8(base + WORRY, lv.data.u8(base + WORRY) | 127);
         }
@@ -137,7 +137,7 @@ public final class ObjectHandler {
             GameObject o = lv.objects.get(i);
             int base = lv.ptrObjects + i * GameObject.SIZE;
             if (lv.data.s16(base) < 0) {
-                break;                                 // tst.w (a0) / blt
+                break;                                 // a negative first word ends the list
             }
             int zone = lv.data.s16(base + IN_PLAY_ZONE);
             lv.data.setS16(base + GRAPHIC_ROOM, zone);  // every object, every frame
@@ -213,13 +213,14 @@ public final class ObjectHandler {
             o.height = lv.data.s16(base + Obj.HEIGHT);
             o.brightness = lv.data.s16(base + Obj.BRIGHT);
             o.inUpperStorey = lv.data.u8(base + Obj.IN_TOP) != 0;
-            // The pickups set their own size every frame -- $0f0f for a key or
-            // a clip, $1f1f for a barrel and $2020 while it goes up
+            // The pickups set their own size every frame -- fifteen by fifteen
+            // for a key or a clip, thirty-one by thirty-one for a barrel and
+            // thirty-two by thirty-two while it goes up
             o.spriteWidth = lv.data.u8(base + Obj.SPRITE_SIZE);
             o.spriteHeight = lv.data.u8(base + Obj.SPRITE_SIZE + 1);
             // and the later enemies their size in the world as well -- the worm
-            // is ninety by a hundred, the big red thing $fe by $fe, and the key
-            // it turns into $20 by $20
+            // is ninety by a hundred, the big red thing 254 by 254, and the key
+            // it turns into 32 by 32
             o.widthScale = lv.data.u8(base + Obj.SCALE);
             o.heightScale = lv.data.u8(base + Obj.SCALE + 1);
             // GraphicRoom, not the zone it stands in: the two are the same for
@@ -240,31 +241,31 @@ public final class ObjectHandler {
      * into {@code GraphicRoom}, drop the object to the floor of its own zone,
      * then {@code CheckHit} against a hundred squared. The only real difference
      * is how far above the floor they sit: a key takes the floor as it is, and
-     * the others {@code sub.w #32,d0}.
+     * the others sit thirty-two above it.
      *
      * @param drop what to take off the floor height, which is the one number
      *             that differs between them
      */
     private boolean inReach(int base, int playerZone, int px, int pz,
                             boolean playerInTop, int drop) {
-        lv.data.setU8(base + WORRY, 0);                // clr.b worry(a0)
+        lv.data.setU8(base + WORRY, 0);                // worry cleared
         lv.data.setS16(base + GRAPHIC_ROOM, lv.data.s16(base + IN_PLAY_ZONE));
 
         int top = lv.data.u8(base + OBJ_IN_TOP);
         if (((top != 0 ? 1 : 0) ^ (playerInTop ? 1 : 0)) != 0) {
-            return false;                              // eor.b d1,d0 / bne
+            return false;                              // the storeys differ
         }
         int zone = lv.data.s16(base + IN_PLAY_ZONE);
         if (zone < 0 || zone >= lv.zones.length) {
             return false;
         }
-        // move.l ToZoneFloor(a1),d0 -- or ToUpperFloor when the object is up
+        // the zone's ToZoneFloor long -- or ToUpperFloor when the object is up
         int floor = top != 0 ? lv.zone(zone).upperFloorHeight
                              : lv.zone(zone).floorHeight;
         lv.data.setS16(base + 4, (short) ((floor >> 7) - drop));
 
         if (zone != playerZone) {
-            return false;                              // cmp.w 12(a0),d7 / bne
+            return false;                              // not the player's zone
         }
         int pt = lv.data.s16(base);
         if (pt < 0 || pt >= lv.objectPointX.length) {
@@ -272,10 +273,10 @@ public final class ObjectHandler {
         }
         long dx = (short) (lv.objectPointX[pt] - px);
         long dz = (short) (lv.objectPointZ[pt] - pz);
-        return dx * dx + dz * dz < (long) REACH * REACH;   // slt hitwall
+        return dx * dx + dz * dz < (long) REACH * REACH;   // strictly less: a hundred is out
     }
 
-    /** {@code move.w #-1,12(a0)} and the same into {@code GraphicRoom}. */
+    /** Minus one into the zone word at twelve, and the same into {@code GraphicRoom}. */
     private void retire(GameObject o, int base) {
         lv.data.setS16(base + IN_PLAY_ZONE, -1);
         lv.data.setS16(base + GRAPHIC_ROOM, -1);
@@ -302,7 +303,7 @@ public final class ObjectHandler {
             lv.data.setS16(base + 4, (short) ((floor >> 7) - 32));
         }
         if (energy >= ENERGY_MAX) {
-            return;                                    // cmp.w #127 / bge
+            return;                                    // 127 or more, signed: nothing
         }
         if (!inReach(base, playerZone, px, pz, playerInTop, 32)) {
             return;
@@ -323,19 +324,19 @@ public final class ObjectHandler {
      */
     private void gun(GameObject o, int base, int playerZone, int px, int pz,
                      boolean playerInTop) {
-        // moveq #0,d1 / move.b 7(a0),d1 / sub.w d1,d0: its own height, not 32
+        // byte seven, read unsigned, comes off the floor: its own height, not 32
         if (guns == null || !inReach(base, playerZone, px, pz, playerInTop,
                                      lv.data.u8(base + 7))) {
             return;
         }
-        int which = lv.data.u8(base + 17);             // move.b 17(a0),d0
+        int which = lv.data.u8(base + 17);             // byte seventeen, unsigned
         int slot = which + 1;                          // against PLR1_GunData+32
         if (slot < 0 || slot >= GunData.GUNS
                 || which >= GunData.AMMO_IN_GUNS.length) {
             return;
         }
-        guns.setByte(slot, GunData.GOT_GUN, 0xff);     // st 7(a1,d0.w*8)
-        // move.w (a2,d1.w*2),d1: AmmoInGuns is read with the byte, not the slot
+        guns.setByte(slot, GunData.GOT_GUN, 0xff);     // every bit of gotgun set
+        // AmmoInGuns is indexed with the byte, not the slot
         int add = GunData.AMMO_IN_GUNS[which];
         guns.setWord(slot, GunData.AMMO,
                      (short) (guns.unsigned(slot, GunData.AMMO) + add));
@@ -367,7 +368,7 @@ public final class ObjectHandler {
             lv.data.setS16(base + Obj.FRAME, AMMO_GRAPHIC[type]);
         }
         lv.data.setS16(base + GRAPHIC_ROOM, lv.data.s16(base + IN_PLAY_ZONE));
-        lv.data.setU8(base + WORRY, 0);                // clr.b worry(a0)
+        lv.data.setU8(base + WORRY, 0);                // worry cleared
 
         if (!inReach(base, playerZone, px, pz, playerInTop, 32)) {
             return;
@@ -377,10 +378,10 @@ public final class ObjectHandler {
             return;
         }
         if (guns.unsigned(slot, GunData.AMMO) >= GunData.AMMO_MAX) {
-            return;                                    // cmp.w #80*8 / bge
+            return;                                    // eighty times eight or more: kept
         }
         retire(o, base);
-        // move.w #11,Samplenum: the ammunition clip has its own noise
+        // sample eleven: the ammunition clip has its own noise
         sound.play(Sound.RELOAD, 0, 0, 50, lv.data.u8(base + 1), false);
         int add = guns.byteAt(slot, GunData.CLIP) << 3;
         guns.setWord(slot, GunData.AMMO,
@@ -397,7 +398,7 @@ public final class ObjectHandler {
      * files. CONTROLLOOP.s clears the flag just before {@code PLAYTHEGAME} in
      * what is plainly a debugging line -- it sits alone between two banners of
      * asterisks -- but {@code PLAYTHEGAME} itself calls {@code SETPLAYERS}, and
-     * that does {@code st NASTY} on the one-player path and clears it only for
+     * that sets every bit of {@code NASTY} on the one-player path and clears it only for
      * the master and slave. The later write wins, so single play always takes
      * the branch below and the flag is not carried here.
      *
@@ -410,25 +411,26 @@ public final class ObjectHandler {
      */
     private int key(GameObject o, int base, int playerZone, int px, int pz,
                     boolean playerInTop, int conditions) {
-        lv.data.setS16(base + 14, KEY_SIZE);           // move.w #$0f0f,14(a0)
+        lv.data.setS16(base + 14, KEY_SIZE);           // fifteen by fifteen
         lv.data.setS16(base + GRAPHIC_ROOM, lv.data.s16(base + IN_PLAY_ZONE));
-        lv.data.setU8(base + WORRY, 0);                // clr.b worry(a0)
+        lv.data.setU8(base + WORRY, 0);                // worry cleared
 
         int top = lv.data.u8(base + OBJ_IN_TOP);
         if (((top != 0 ? 1 : 0) ^ (playerInTop ? 1 : 0)) != 0) {
-            return conditions;                          // eor.b d1,d0 / bne
+            return conditions;                          // the storeys differ
         }
 
         int zone = lv.data.s16(base + IN_PLAY_ZONE);
         if (zone < 0 || zone >= lv.zones.length) {
             return conditions;
         }
-        // move.l 2(a1),d0 / asr.l #7,d0 / sub.w #16,d0 / move.w d0,4(a0)
+        // the floor long shifted right seven, keeping its sign, less sixteen
+        // as a word, stored in the height word at four
         int height = (short) ((lv.zone(zone).floorHeight >> 7) - 16);
         lv.data.setS16(base + 4, height);
 
         if (zone != playerZone) {
-            return conditions;                          // cmp.w 12(a0),d7 / bne
+            return conditions;                          // not the player's zone
         }
         int pt = lv.data.s16(base);
         if (pt < 0 || pt >= lv.objectPointX.length) {
@@ -438,17 +440,17 @@ public final class ObjectHandler {
         long dx = (short) (lv.objectPointX[pt] - px);
         long dz = (short) (lv.objectPointZ[pt] - pz);
         if (dx * dx + dz * dz >= (long) REACH * REACH) {
-            return conditions;                          // slt hitwall / beq
+            return conditions;                          // not strictly inside: kept
         }
 
-        lv.data.setS16(base + IN_PLAY_ZONE, -1);        // move.w #-1,12(a0)
+        lv.data.setS16(base + IN_PLAY_ZONE, -1);        // out of play
         lv.data.setS16(base + GRAPHIC_ROOM, -1);
         o.zone = -1;
-        // move.w #50,Noisevol / move.w #4,Samplenum
+        // volume fifty, sample four
         sound.play(Sound.COLLECT, 0, 0, 50, lv.data.u8(base + 1), false);
         int grant = lv.data.u8(base + GRANTS);
         lastGrant = grant;
         keysTaken++;
-        return conditions | grant;                      // or.b d0,Conditions+1
+        return conditions | grant;                      // into the low byte only
     }
 }

@@ -7,7 +7,7 @@ import java.io.IOException;
  *
  * Twelve actions, each held as one Amiga raw key code, which is what the machine
  * hands the keyboard interrupt and what {@code KeyMap} is indexed by:
- * {@code move.b operate_key,d7 / tst.b (a5,d7.w)}. {@code CHANGECONTROLS} writes
+ * the action's raw code indexes it and that byte is tested. {@code CHANGECONTROLS} writes
  * a new code straight into the buffer and shows its name from
  * {@code KVALTOASC}, a table of four-character labels in raw-key order.
  *
@@ -37,9 +37,9 @@ public final class Controls {
 
     /** {@code KEY_LINES}: the first rebindable row of {@code CONTROL_TXT}. */
     public static final int FIRST_ROW = 6;
-    /** {@code add.w #32,a0}: the column the key's name is printed at. */
+    /** The print pointer moved 32 on: the column the key's name is printed at. */
     public static final int KEY_COLUMN = 32;
-    /** {@code cmp.w #12,d0 / beq .backtomain}. */
+    /** The option after the twelve actions, which leaves for the main menu. */
     public static final int MAIN_MENU_OPTION = Action.values().length;
 
     /** One raw key code per action, as {@code CONTROLBUFFER} holds them. */
@@ -78,12 +78,12 @@ public final class Controls {
         return keys[a.ordinal()];
     }
 
-    /** {@code move.b d1,(a1,d0.w)}: the new code, straight into the buffer. */
+    /** A byte at the action's index: the new code, straight into the buffer. */
     public void bind(Action a, int rawKey) {
         keys[a.ordinal()] = rawKey;
     }
 
-    /** {@code move.l (a1,d1.w*4),(a0)}: what to print for a raw key. */
+    /** A four-character label indexed by raw code: what to print for a raw key. */
     public String name(int rawKey) {
         return rawKey >= 0 && rawKey < names.length ? names[rawKey] : "    ";
     }

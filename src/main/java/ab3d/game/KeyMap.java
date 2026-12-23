@@ -6,20 +6,20 @@ import com.jme3.input.KeyInput;
  * {@code KeyMap}: a byte per Amiga raw key, set while the key is down.
  *
  * The game reads the keyboard through this and nothing else --
- * {@code move.b operate_key,d7 / tst.b (a5,d7.w)} -- so the configured bindings
+ * a key's configured raw code indexes the bytes and one is tested -- so the configured bindings
  * are raw key codes and every routine that wants a key indexes the same array.
  * Keeping that shape here rather than binding named actions to jME keys is what
  * lets {@code CHANGECONTROLS} mean anything: rebinding writes a number into
  * {@code CONTROLBUFFER}, and the number is only useful if the key state is
  * indexed the same way.
  *
- * {@code clr.b (a5,d7.w)} appears where the original wants a key to count once
+ * Clearing the key's byte appears where the original wants a key to count once
  * rather than repeat -- the duck key does it -- so clearing an entry is part of
  * reading it, not a convenience added here.
  */
 public final class KeyMap {
 
-    /** Raw key codes run from nought to {@code $67}. */
+    /** Raw key codes run from nought to 103. */
     public static final int SIZE = 0x68;
 
     private final boolean[] down = new boolean[SIZE];
@@ -103,12 +103,12 @@ public final class KeyMap {
         }
     }
 
-    /** {@code tst.b (a5,d7.w)}. */
+    /** Whether the key's byte is set. */
     public boolean down(int rawKey) {
         return rawKey >= 0 && rawKey < SIZE && down[rawKey];
     }
 
-    /** {@code clr.b (a5,d7.w)}: read it once and put it back down. */
+    /** The key's byte cleared after the test: read it once and put it back down. */
     public boolean take(int rawKey) {
         if (!down(rawKey)) {
             return false;

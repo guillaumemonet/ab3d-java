@@ -58,20 +58,20 @@ public final class Collision {
     public boolean blocked(int selfPoint, int selfType, boolean inTop, int newY,
                            int thingHeight, int oldX, int oldZ, int newX,
                            int newZ, int flags) {
-        int myTop = newY >> 7;                          // asr.l #7,myTop
-        int myBottom = (newY + thingHeight) >> 7;          // add.l thingheight / asr.l #7
-        int own = boxes.width(selfType);             // lea (a2,d0.w*8),a3
-        // d6 and d7: the storey and the flags, until the moving-away test
+        int myTop = newY >> 7;                          // arithmetic shift right seven, on the longword
+        int myBottom = (newY + thingHeight) >> 7;          // thingheight added, then the same shift
+        int own = boxes.width(selfType);             // the mover's own eight-byte ColBoxTable entry
+        // Two registers hold the storey and the flags, until the moving-away test
         // overwrites both with its squares (see below)
         int storey = -1;
         for (int base = lv.ptrObjects; lv.data.inRange(base, Obj.SIZE);
              base += Obj.SIZE) {
             int pt = lv.data.s16(base + Obj.POINT);
             if (pt < 0) {
-                break;                               // blt checkedallcol
+                break;                               // negative point: checkedallcol
             }
             if (pt == selfPoint || pt >= lv.objectPointX.length) {
-                continue;                            // cmp.w CollId,d0
+                continue;                            // the mover itself, CollId
             }
             if (lv.data.s16(base + Obj.ZONE) < 0
                     || lv.data.u8(base + Obj.NUM_LIVES) == 0) {
@@ -79,48 +79,50 @@ public final class Collision {
             }
             if (storey < 0 ? (lv.data.u8(base + Obj.IN_TOP) != 0) != inTop
                            : lv.data.u8(base + Obj.IN_TOP) != storey) {
-                continue;                            // eor.b d6,d1 / bne
+                continue;                            // storey bytes differ (exclusive-or)
             }
             int type = lv.data.s8(base + Obj.TYPE);
             if (type < 0 || (flags & (1 << (type & 31))) == 0) {
-                continue;                            // btst d3,d7: modulo 32
+                continue;                            // flag bit numbered by type, modulo 32
             }
-            // move.w 4(a0),d1 / sub.w 2(a2,d3.w*8),d1 / cmp.w d1,myBottom / blt
+            // height word less the box's second word, in 16 bits; skipped if our
+            // bottom is below it, compared signed
             int low = (short) (lv.data.s16(base + Obj.HEIGHT) - boxes.height(type));
             if (myBottom < low) {
                 continue;
             }
-            // add.w 4(a2,d3.w*8),d1 / cmp.w d1,myTop / bgt
+            // plus the box's third word, in 16 bits; skipped if our top is past it,
+            // compared signed
             if (myTop > (short) (low + boxes.span(type))) {
                 continue;
             }
             int ox = lv.objectPointX[pt], oz = lv.objectPointZ[pt];
             int ax = Math.abs((short) (ox - newX));
             int az = Math.abs((short) (oz - newZ));
-            // cmp.w d1,d2 / ble .checkx: the larger of the two, less our own
+            // signed 16-bit compare picks the larger of the two, less our own
             int gap = (short) (Math.max(ax, az) - own);
             if (gap > boxes.width(type)) {
-                continue;                            // cmp.w (a2,d3.w*8) / bgt
+                continue;                            // more than the box's first word, signed
             }
             if (az > ax) {
-                hits++;                              // mostly along z: st hitwall
+                hits++;                              // mostly along z: hitwall set
                 return true;                         // with no moving-away test
             }
             // .checkx: allowed through if moving away. The original works the
-            // squares out in d6 and d7, the registers that held the storey and
-            // the flags, and goes on round the loop with them: everything
+            // squares out in the two registers that held the storey and the
+            // flags, and goes on round the loop with them: everything
             // further down the list is then tested against those.
             int sqX = (short) (ox - newX) * (short) (ox - newX);
             int dNew = sqX + (short) (oz - newZ) * (short) (oz - newZ);
             int dOld = (short) (ox - oldX) * (short) (ox - oldX)
                      + (short) (oz - oldZ) * (short) (oz - oldZ);
             if (dNew > dOld) {
-                storey = sqX & 0xff;                 // move.w d1,d6 / muls d6,d6
-                flags = dNew;                        // add.l d6,d7
-                continue;                            // cmp.l d2,d7 / bgt: moving away
+                storey = sqX & 0xff;                 // x squared into the storey's register; its low byte is compared
+                flags = dNew;                        // the sum of squares into the flags' register
+                continue;                            // signed longword compare: moving away
             }
             hits++;
-            return true;                             // st hitwall
+            return true;                             // hitwall set
         }
         return false;
     }

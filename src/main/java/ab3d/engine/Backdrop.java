@@ -30,7 +30,7 @@ public final class Backdrop {
     public static final int WIDTH = 432;
     /** Rows it covers, and the screen row it starts at. */
     public static final int HEIGHT = 38, TOP_ROW = 1;
-    /** {@code move.w #2,d4} and {@code move.w #31,d3}. */
+    /** Loop counters of two and thirty-one, each run down past nought: three chunks of thirty-two. */
     private static final int CHUNKS = 3, PER_CHUNK = 32;
 
     private final EngineState s;

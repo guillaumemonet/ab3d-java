@@ -50,7 +50,7 @@ public final class StripDraw {
         int row = (bright + 1) / 2;
         return Math.min(row, WadTexture.SHADES - 1);
     }
-    /** Row at which the texture walk is anchored, {@code add.w #40,d5}. */
+    /** Row at which the texture walk is anchored, the forty added to every row. */
     private static final int ANCHOR_ROW = EngineState.CENTRE_Y;
 
     private final EngineState s;
@@ -155,8 +155,9 @@ public final class StripDraw {
         // the walk starts at the clipped top row and takes in the bottom one
         int v = base + start * step;
 
-        // add.l timeslarge(pc,d5.w*4),a3: the table starts at one row down,
-        // and the dbcc that picks the loop takes one off the count -- so the
+        // the screen pointer steps on by the timeslarge long for the start
+        // row: the table starts at one row down, and the counted loop that
+        // picks the rows takes one off the count -- so the
         // texture of rows start..end-1 lands on screen rows start+1..end,
         // level with the floor, which is drawn from frompt+104*4*41
         int screen = s.rowStart(start + 1) + (xToCop[column] & 0xffff) / 2;

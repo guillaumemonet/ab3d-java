@@ -50,18 +50,19 @@ public final class ColBox {
         }
     }
 
-    /** {@code cmp.w (a6),d2}: how far off the line of sight still counts. */
+    /** The box's first word, compared as a signed word: how far off the line of sight still counts. */
     public int width(int type) {
         return type >= 0 && type < rows.length ? rows[type][0] : 0;
     }
 
-    /** {@code cmp.w 2(a6),d2}: how far above or below still counts as a hit. */
+    /** The box's second word, compared as a signed word: how far above or below still counts as a hit. */
     public int height(int type) {
         return type >= 0 && type < rows.length ? rows[type][1] : 0;
     }
 
     /**
-     * {@code add.w 4(a2,d3.w*8),d1}: how tall the box is, from the bottom that
+     * The third word of the type's eight-byte entry of {@code ColBoxTable},
+     * added as a 16-bit word: how tall the box is, from the bottom that
      * {@link #height} sets below the object's own height. {@code Collision}
      * is the only reader.
      */

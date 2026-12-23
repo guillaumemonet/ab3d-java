@@ -5,7 +5,7 @@ import java.io.IOException;
 /**
  * The option-screen font, from includes/OptFont.
  *
- * {@code DRAWOPTSCRN} indexes it with {@code lea (a0,d2.w*8),a5} and copies
+ * {@code DRAWOPTSCRN} indexes it at eight bytes per character code and copies
  * eight bytes, so a glyph is eight bytes -- eight rows of eight pixels, one
  * plane -- and the character's own code is the index. Two thousand and
  * forty-eight bytes is two hundred and fifty-six of them.

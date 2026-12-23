@@ -6,7 +6,7 @@ import ab3d.data.BinReader;
  * {@code dothisroom} / {@code polyloop}, transcribed from source/master.s.
  *
  * The zone's drawing stream is a run of tagged records, and each routine the
- * dispatch calls advances {@code a0} by exactly what it reads. That is the point
+ * dispatch calls advances the stream pointer by exactly what it reads. That is the point
  * of transcribing it rather than parsing ahead: a parser has to be told how long
  * a record is, while the dispatch derives it from the reads themselves.
  *
@@ -16,7 +16,7 @@ import ab3d.data.BinReader;
  *   <li>a floor, roof or water surface is {@code 2n + 14}, where n is the word
  *       at offset 2. Both paths of {@code itsafloordraw} agree on that: the
  *       early-out skips {@code 2 + 2 + 2n + 10}, and the drawing path consumes
- *       the corner list with {@code dbra} over n, steps one more word at
+ *       the corner list with a count-down loop over n, steps one more word at
  *       {@code pastsides}, then reads scale, tile and brightness;</li>
  *   <li>an object is 2 bytes, the one word {@code ObjDraw} reads.</li>
  * </ul>
@@ -112,7 +112,7 @@ public final class PolyLoop {
                     at += 2;
                     r.objects++;
                 }
-                case T_SET_CLIP -> r.setClips++;      // itsasetclip: bra polyloop
+                case T_SET_CLIP -> r.setClips++;      // itsasetclip: straight back to polyloop
                 case T_BACKDROP -> r.backdrops++;     // putinbackdrop reads nothing
                 case T_ARC, T_LIGHT_BEAM -> {
                     // CurveDraw and LightDraw are not reached by the shipped data;
@@ -121,7 +121,7 @@ public final class PolyLoop {
                     at = limit;
                 }
                 default -> {
-                    // past 13: bra polyloop -- the word is passed over and the
+                    // past 13: straight back to polyloop -- the word is passed over and the
                     // next one read as a tag (no shipped level has one)
                     r.skippedTags++;
                 }

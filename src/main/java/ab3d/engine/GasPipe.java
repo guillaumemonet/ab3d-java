@@ -26,13 +26,13 @@ import ab3d.data.SineTable;
  */
 public final class GasPipe {
 
-    /** The dispatch value: {@code cmp.b #20,d0 / beq JUMPGASPIPE}. */
+    /** The dispatch value: object type 20 goes to {@code JUMPGASPIPE}. */
     public static final int TYPE = 20;
-    /** {@code move.w #5,SecTimer(a0)}: puffs in a burst. */
+    /** Loaded into {@code SecTimer}: puffs in a burst. */
     public static final int PUFFS = 5;
-    /** {@code move.w #10,FourthTimer(a0)}: frames between puffs. */
+    /** Loaded into {@code FourthTimer}: frames between puffs. */
     public static final int PUFF_GAP = 10;
-    /** {@code cmp.w #4,SecTimer(a0) / bne.s .nowhoosh}. */
+    /** The {@code SecTimer} value that whooshes; any other goes to {@code .nowhoosh}. */
     private static final int WHOOSH_AT = 4;
 
     private final Level lv;
@@ -51,17 +51,18 @@ public final class GasPipe {
 
     /** One frame of one pipe. */
     public void update(int base, int frames) {
-        lv.data.setU8(base + Obj.WORRY, 0);           // clr.b worry(a0)
+        lv.data.setU8(base + Obj.WORRY, 0);           // worry byte cleared
 
         int third = lv.data.s16(base + Obj.THIRD_TIMER);
-        if (third > 0) {                              // ble.s maybeflame
+        if (third > 0) {                              // nought or less: maybeflame
             lv.data.setS16(base + Obj.THIRD_TIMER, (short) (third - frames));
             lv.data.setS16(base + Obj.SEC_TIMER, PUFFS);
             lv.data.setS16(base + Obj.FOURTH_TIMER, PUFF_GAP);
             return;
         }
 
-        // maybeflame: sub.w d0,FourthTimer(a0) / blt.s yesflame / rts
+        // maybeflame: the frames come off FourthTimer, in 16 bits; only a
+        // negative result goes on to yesflame, anything else returns
         int fourth = (short) (lv.data.s16(base + Obj.FOURTH_TIMER) - frames);
         lv.data.setS16(base + Obj.FOURTH_TIMER, fourth);
         if (fourth >= 0) {
@@ -72,14 +73,14 @@ public final class GasPipe {
         lv.data.setS16(base + Obj.FOURTH_TIMER, PUFF_GAP);
         int sec = (short) (lv.data.s16(base + Obj.SEC_TIMER) - 1);
         lv.data.setS16(base + Obj.SEC_TIMER, sec);
-        if (sec <= 0) {                               // bgt.s notdoneflame
+        if (sec <= 0) {                               // above nought: notdoneflame
             lv.data.setS16(base + Obj.THIRD_TIMER,
                            lv.data.s16(base + Obj.OBJ_TIMER));
             bursts++;
         }
 
         if (sec == WHOOSH_AT) {
-            // move.w #200,Noisevol / move.w #22,Samplenum / clr.b notifplaying
+            // Noisevol 200, Samplenum 22, notifplaying cleared
             sound.play(Sound.FLAME, 0, 0, 200, lv.data.u8(base + 1), false);
         }
 

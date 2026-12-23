@@ -46,7 +46,7 @@ public final class BinReader {
         return data[off];
     }
 
-    /** Signed 16-bit word, as the 68k {@code move.w} into a sign-extended register. */
+    /** Signed 16-bit word, as the 68k reads a word and then uses it sign-extended. */
     public int s16(int off) {
         return (short) (((data[off] & 0xff) << 8) | (data[off + 1] & 0xff));
     }
