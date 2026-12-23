@@ -51,9 +51,9 @@ dependencies {
 
 tasks.register('oracle', JavaExec) {
     group = 'ab3d'
-    description = 'Run the original game on the virtual A1200: -PappArgs="<frames> <png dir>"'
+    description = 'Run the original game on the virtual A1200: -PappArgs="<frames> <png dir>", or -Poracle=PlayerTrace'
     classpath = sourceSets.oracle.runtimeClasspath
-    mainClass = 'ab3d.oracle.OriginalGame'
+    mainClass = "ab3d.oracle.${project.findProperty('oracle') ?: 'OriginalGame'}"
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 

@@ -234,6 +234,16 @@ public final class Player {
     private int syncX, syncZ;
     private boolean synced;
 
+    /** La partie entière de {@link #sx}, pour les vérifications. */
+    public int controlX() {
+        return (int) (sx >> 16);
+    }
+
+    /** La partie entière de {@link #sz}, pour les vérifications. */
+    public int controlZ() {
+        return (int) (sz >> 16);
+    }
+
     private void resync() {
         if (synced && camera.x == syncX && camera.z == syncZ) {
             return;
