@@ -250,6 +250,17 @@ public final class Engine {
      * does not bob.
      */
     public int playerBob;
+    /**
+     * {@code TempFrames} is {@code FramesToDraw} held to fifteen: a pass that
+     * took longer moves things as if it had taken fifteen ticks.
+     */
+    public static final int MAX_PASS_TICKS = 15;
+    /**
+     * The ticks really gone by since the last pass, when more than the pass
+     * was given ({@code -1}: the same). The enemies' walk cycle steps in the
+     * vertical blank, so it sees every tick, the cap or not.
+     */
+    public int walkTicks = -1;
     /** Where the player was at the last pass. */
     private int lastPlayerX, lastPlayerZ;
     private boolean playerSeen;
@@ -392,7 +403,9 @@ public final class Engine {
         lastPlayerZ = pz;
         playerSeen = true;
         objectHandler.playerY = py;
-        enemies.tickWalk();                      // alframe takes the next longword of its table
+        // alframe steps once a tick, in the vertical blank
+        enemies.tickWalk(walkTicks >= 0 ? walkTicks : objectHandler.frames);
+        walkTicks = -1;
         objectHandler.sinval = sine.sin(angle);
         objectHandler.cosval = sine.cos(angle);
         conditions = objectHandler.update(viewerZone, px, pz, inTop, conditions);

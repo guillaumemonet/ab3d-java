@@ -711,15 +711,17 @@ public final class Ab3dGame extends SimpleApplication
 
     /** One pass of the original's main loop, over the ticks since the last one. */
     private void pass(boolean fire) {
-        frame.startPass(passTicks);
+        int ticks = Math.min(passTicks, ab3d.engine.Engine.MAX_PASS_TICKS);   // TempFrames
+        frame.walkTicks = passTicks;
+        frame.startPass(ticks);
         frame.playerHeight = player.height;
         frame.playerBob = player.bob();
         // Player1Shot is the first thing objmoveanim does
-        frame.firePlayer(fire, firePressed, passTicks, player.camera.x,
+        frame.firePlayer(fire, firePressed, ticks, player.camera.x,
                          player.camera.z, player.camera.yoff, player.height,
                          player.camera.angle, player.camera.zone, player.stoodInTop);
         frame.updateObjects(player.camera.zone, player.camera.x, player.camera.z,
-                            player.camera.yoff, player.stoodInTop, passTicks,
+                            player.camera.yoff, player.stoodInTop, ticks,
                             player.camera.angle);
         frame.armObjects(player.camera.zone);
         // USEPLR1 takes what the enemies did

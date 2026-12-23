@@ -409,9 +409,10 @@ public final class Enemy {
     /**
      * {@code alan}: a walk cycle shared by every enemy on the screen.
      *
-     * Thirty-two longwords, eight each of nought to three, advanced one a frame
-     * by the main loop. Every enemy adds the same step to its own side, which is
-     * why a room full of them moves in time.
+     * Thirty-two longwords, eight each of nought to three, advanced one every
+     * fiftieth of a second by the vertical blank, not once a pass: the step an
+     * enemy shows depends on the time gone by. Every enemy adds the same step to
+     * its own side, which is why a room full of them moves in time.
      */
     private int walk;
 
@@ -422,9 +423,14 @@ public final class Enemy {
         this.rand = rand;
     }
 
-    /** {@code alframe} takes the next longword of its table: one step of the shared cycle. */
-    public void tickWalk() {
-        walk = (walk + 1) & 31;
+    /** {@code alframe} takes the next longword of its table once for each tick gone by. */
+    public void tickWalk(int ticks) {
+        walk = (walk + ticks) & 31;
+    }
+
+    /** Puts the cycle where another run of the game has it: the next tick takes entry {@code next}. */
+    public void seedWalk(int next) {
+        walk = (next - 1) & 31;
     }
 
     private int walkFrame() {
