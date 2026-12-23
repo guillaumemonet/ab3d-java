@@ -130,8 +130,8 @@ public final class GunData {
         return byteAt(gun, GOT_GUN) != 0;
     }
 
-    /** The ammunition word shifted right three: what the ammunition bar shows. */
+    /** The ammunition word, taken as signed, shifted right three keeping its sign: what the ammunition bar shows. */
     public int shownAmmo(int gun) {
-        return unsigned(gun, AMMO) >> 3;
+        return word(gun, AMMO) >> 3;
     }
 }
