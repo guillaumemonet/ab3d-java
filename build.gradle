@@ -36,6 +36,25 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+    // L'oracle : le jeu d'origine exécuté sur une A1200 virtuelle (kit-oracle), pour comparer le
+    // moteur Java à l'original. Outil de développement, jamais livré.
+    oracle {
+        java.srcDir 'src/oracle/java'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+dependencies {
+    oracleImplementation 'fr.eloane.kit:kit-oracle:0.12.0'
+}
+
+tasks.register('oracle', JavaExec) {
+    group = 'ab3d'
+    description = 'Run the original game on the virtual A1200: -PappArgs="<frames> <png dir>"'
+    classpath = sourceSets.oracle.runtimeClasspath
+    mainClass = 'ab3d.oracle.OriginalGame'
+    if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
 java {
@@ -209,4 +228,9 @@ tasks.register('jpackage', Exec) {
         '--main-class', 'ab3d.Ab3dGame',
         '--dest', out.absolutePath,
         '--java-options', '-Xmx1g'
+}
+
+tasks.register('printOracleCp') {
+    dependsOn 'oracleClasses'
+    doLast { println sourceSets.oracle.runtimeClasspath.asPath }
 }

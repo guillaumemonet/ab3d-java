@@ -64,6 +64,15 @@ public final class ShippedExe {
     }
 
     /** Un mot signé d'un hunk. */
+    /**
+     * Les relocations d'un hunk : position dans le hunk vers le hunk visé (numérotation du
+     * fichier). Le long à cette position est un décalage dans le hunk visé, auquel le chargeur
+     * ajoute l'adresse où ce hunk est placé.
+     */
+    public Map<Integer, Integer> relocations(int hunk) {
+        return relocs[hunk] == null ? Map.of() : java.util.Collections.unmodifiableMap(relocs[hunk]);
+    }
+
     public int s16(int hunk, int at) {
         return (short) (((hunks[hunk][at] & 0xff) << 8) | (hunks[hunk][at + 1] & 0xff));
     }
