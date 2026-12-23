@@ -639,7 +639,9 @@ public final class Ab3dGame extends SimpleApplication
             frame.updateLifts(ticks, player.camera.zone, spaceTapped);
             int wasEnergy = frame.objectHandler.energy;
             if (passTicks >= PASS_TICKS) {
-                pass(fire || firePressed);
+                // la touche telle qu'elle est au passage, et l'appui depuis le précédent : une
+                // arme qui tire tenue ne voit pas un appui bref déjà relâché, comme l'original
+                pass(fire);
             }
             energy = frame.objectHandler.energy;
             if (TELL_HURT && energy != wasEnergy) {
