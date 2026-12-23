@@ -17,7 +17,7 @@ import java.nio.file.Files;
  * source/CONTROLLOOP.s opens with the order written out as a comment -- load the
  * title screen, fade it up, select options, play the level, come back -- and
  * that is what this is. The parts it leaves out are the ones that have nowhere
- * to go here: the disk prompt, the module player, and the copy protection.
+ * to go here: the disk prompt and the module player. There is no copy protection at all.
  *
  * The colours are worth a word because they are not in any palette. An option
  * screen is drawn into five hardware sprites, so a pixel has three states --

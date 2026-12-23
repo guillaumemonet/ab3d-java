@@ -48,10 +48,13 @@ public final class MenuData {
         return byName.get(name);
     }
 
-    /** Les écrans, dans l'ordre de la table des menus ; les noms sont ceux qu'emploie le menu. */
+    /**
+     * Les écrans, dans l'ordre de la table des menus ; les noms sont ceux qu'emploie le menu. Le
+     * huitième, celui de la protection contre la copie, n'est pas lu : le jeu n'en a pas.
+     */
     public static final String[] NAMES = {
         "ONEPLAYERMENU_TXT", "INSTRUCTIONS_TXT", "CREDITMENU_TXT", "ASKFORDISK_TXT",
-        "MASTERPLAYERMENU_TXT", "SLAVEPLAYERMENU_TXT", "CONTROL_TXT", "PROTMENU_TXT",
+        "MASTERPLAYERMENU_TXT", "SLAVEPLAYERMENU_TXT", "CONTROL_TXT",
     };
 
     public static MenuData load(GameData game) throws IOException {
