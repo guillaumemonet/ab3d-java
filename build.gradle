@@ -18,9 +18,9 @@ dependencies {
 
     // amiga-port-kit (includeBuild) : lanceur, recherche et import des disquettes, lecture
     // des IPF de la SPS, volume en mémoire
-    implementation 'fr.eloane.kit:kit-launcher-desktop:0.11.0'
+    implementation 'fr.eloane.kit:kit-launcher-desktop:0.12.0'
     // dépackers (Crunch-Mania pour l'exécutable abd.pk)
-    implementation 'fr.eloane.kit:kit-amiga:0.11.0'
+    implementation 'fr.eloane.kit:kit-amiga:0.12.0'
 }
 
 // config_adf.json (racine du dépôt) : les disquettes attendues, lues par le lanceur du kit
