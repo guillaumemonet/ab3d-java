@@ -292,6 +292,15 @@ public final class ObjectHandler {
      */
     private void medikit(GameObject o, int base, int playerZone, int px, int pz,
                          boolean playerInTop) {
+        // the floor height is written before anything is tested, so a medikit
+        // on a lift rides it whatever the player's health or storey
+        lv.data.setU8(base + WORRY, 0);
+        int zone = lv.data.s16(base + IN_PLAY_ZONE);
+        if (zone >= 0 && zone < lv.zones.length) {
+            int floor = lv.data.u8(base + OBJ_IN_TOP) != 0
+                    ? lv.zone(zone).upperFloorHeight : lv.zone(zone).floorHeight;
+            lv.data.setS16(base + 4, (short) ((floor >> 7) - 32));
+        }
         if (energy >= ENERGY_MAX) {
             return;                                    // cmp.w #127 / bge
         }
@@ -314,7 +323,9 @@ public final class ObjectHandler {
      */
     private void gun(GameObject o, int base, int playerZone, int px, int pz,
                      boolean playerInTop) {
-        if (guns == null || !inReach(base, playerZone, px, pz, playerInTop, 32)) {
+        // moveq #0,d1 / move.b 7(a0),d1 / sub.w d1,d0: its own height, not 32
+        if (guns == null || !inReach(base, playerZone, px, pz, playerInTop,
+                                     lv.data.u8(base + 7))) {
             return;
         }
         int which = lv.data.u8(base + 17);             // move.b 17(a0),d0

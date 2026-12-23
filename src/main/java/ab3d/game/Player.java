@@ -65,6 +65,60 @@ public final class Player {
         camera.zone = level.startZone;
         camera.angle = 0;
         settleHeight();
+        syoff = camera.yoff;
+        tyoff = camera.yoff;
+    }
+
+    /**
+     * {@code PLR1s_yoff}, {@code PLR1s_yvel} and {@code PLR1s_tyoff}: the eye's
+     * own height, how fast it is moving, and where the floor wants it.
+     *
+     * The main loop only names the target ({@code .cantmove}: floor less the
+     * player's height); {@code PLR1_fall}, at the end of every tick of the
+     * controls, moves the eye there -- falling with an acceleration of 256 a
+     * tick, held to 512 in water, and rising by an ever larger step that stops
+     * exactly on the target.
+     */
+    private long syoff;
+    private int yvel, tyoff;
+    /** {@code PLR1_bobble}: where in its stride the head is, a byte angle. */
+    private int bobble;
+    /**
+     * {@code xwobble}: the sideways sway of the stride, for the renderer. The
+     * original sets it from the same sine as the bob, a sixty-fourth of it.
+     */
+    public int xwobble;
+    /** {@code thingheight}: the height less the bob, what the walls see. */
+    private int thingHeight = EYE_HEIGHT;
+    /** A teleport has just happened, for the sound and the checks. */
+    public int teleports;
+
+    /** {@code PLR1_fall}. */
+    private void fall() {
+        long d0 = tyoff - syoff;
+        long d1 = syoff;
+        long d2 = yvel;
+        if (d0 > 0) {                           // .aboveground
+            d1 += d2;
+            d2 += 256;
+            Zone z = level.zone(camera.zone);
+            if (d1 >= z.waterHeight && d2 >= 512) {
+                d2 = 512;                       // the water slows the fall
+            }
+        } else {
+            d2 -= 512;
+            if (d2 >= 0) {
+                d2 = 0;
+            }
+            d1 += d2;
+            d0 -= d2;
+            if (d0 >= 0) {                      // gone past: stop on the target
+                d2 = 0;
+                d1 += d0;
+            }
+        }
+        yvel = (int) d2;
+        syoff = d1;
     }
 
     /** {@code playerheight} and the crouched value. */
@@ -97,7 +151,8 @@ public final class Player {
      */
     public void tick() {
         Zone z = level.zone(camera.zone);
-        int room = z.floorHeight - z.roofHeight;
+        int room = stoodInTop ? z.upperFloorHeight - z.upperRoofHeight   // usebottom
+                              : z.floorHeight - z.roofHeight;
         if (room <= STAND_ROOM) {               // cmp.l #playerheight+3*1024 / bgt
             ducked = true;
             targetHeight = CROUCH_HEIGHT;
@@ -105,7 +160,6 @@ public final class Player {
         if (height != targetHeight) {
             height += height > targetHeight ? -HEIGHT_STEP : HEIGHT_STEP;
         }
-        settleHeight();
     }
 
     /**
@@ -186,6 +240,11 @@ public final class Player {
         }
         sx = (long) camera.x << 16;
         sz = (long) camera.z << 16;
+        // put somewhere from outside: stand on the floor there, at rest
+        settleHeight();
+        syoff = camera.yoff;
+        tyoff = camera.yoff;
+        yvel = 0;
         syncX = camera.x;
         syncZ = camera.z;
         synced = true;
@@ -240,8 +299,15 @@ public final class Player {
         angspd = Math.max(-turnMax, Math.min(turnMax, turn));
         camera.angle = (camera.angle + angspd) & (ab3d.data.SineTable.FULL - 1);
 
-        int slide = slideRight ? -accel : slideLeft ? accel : 0;
+        int slide = 0;
+        if (slideLeft) {
+            slide = (short) (slide + 2 * accel) >> 1;      // add.w d2,d4 twice / asr.w #1
+        }
+        if (slideRight) {
+            slide = -((short) (slide + 2 * accel) >> 1);   // and neg.w d4
+        }
         int walk = back ? accel : fwd ? -accel : 0;
+        bobble = (bobble + (walk << 6)) & 8190;
         if (stride(walk << 6) && sound != null) {
             footstep(sound);
         }
@@ -251,6 +317,7 @@ public final class Player {
         zspd += friction(zspd) - Fixed.mul(cos, walk) + Fixed.mul(sin, slide);
         sx += xspd;
         sz += zspd;
+        fall();                                 // bsr PLR1_fall
     }
 
     /** What a speed loses in a tick: an eighth of itself, against its direction. */
@@ -267,7 +334,40 @@ public final class Player {
      * the controls built up survives a wall.
      */
     public void applyMove() {
+        applyMove(null, null);
+    }
+
+    /**
+     * The same, with the head's bob and a teleport: {@code PLR1_Control} puts
+     * the bob on the eye before anything else, and a zone with a destination
+     * takes the player there before any walking is done.
+     */
+    public void applyMove(ab3d.data.SineTable sine, ab3d.engine.Sound sound) {
         resync();
+        int bob = 0;
+        if (sine != null) {
+            int d1 = sine.sinByte(bobble);
+            int d3 = d1;
+            if (d1 > 0) {
+                d1 = -d1;
+            }
+            d1 = (short) (d1 + 16384) >> 4;
+            if (!ducked) {
+                d1 = (short) (d1 + d1);
+            }
+            bob = d1;
+            xwobble = (short) d3 >> 6;
+        }
+        camera.yoff = (int) syoff + bob;        // add.l d1,d0 / move.l d0,PLR1_yoff
+        thingHeight = height - bob;             // sub.l d1,d4 / move.l d4,thingheight
+        if (teleport(sound)) {
+            settleTarget();
+            sx = ((long) camera.x << 16) | (sx & 0xffff);
+            sz = ((long) camera.z << 16) | (sz & 0xffff);
+            syncX = camera.x;
+            syncZ = camera.z;
+            return;
+        }
         int nx = (int) (sx >> 16), nz = (int) (sz >> 16);
         if (nx != camera.x || nz != camera.z) {
             move((short) (nx - camera.x), (short) (nz - camera.z));
@@ -276,6 +376,50 @@ public final class Player {
         sz = ((long) camera.z << 16) | (sz & 0xffff);
         syncX = camera.x;
         syncZ = camera.z;
+        settleTarget();
+    }
+
+    /** {@code move.l #%111111111111111111,CollideFlags}: anything at all. */
+    private static final int TELEPORT_FLAGS = 0b111111111111111111;
+
+    /**
+     * The teleport in {@code PLR1_Control}: standing in a zone that names a
+     * destination sends the player there, unless something stands on the spot.
+     * The eye keeps its height above the floor; the sample is the teleport's.
+     * When the spot is taken the player does not move at all that pass.
+     */
+    private boolean teleport(ab3d.engine.Sound sound) {
+        Zone here = level.zone(camera.zone);
+        int dest = here.teleportZone;
+        if (dest < 0 || dest >= level.zones.length) {
+            return false;
+        }
+        if (collision != null && collision.blocked(-1, OWN_TYPE, stoodInTop,
+                camera.yoff, thingHeight, camera.x, camera.z,
+                here.teleportX, here.teleportZ, TELEPORT_FLAGS)) {
+            return true;                        // move.w PLR1_xoff,newx: no move
+        }
+        int y = camera.yoff - here.floorHeight + level.zone(dest).floorHeight;
+        camera.x = here.teleportX;
+        camera.z = here.teleportZ;
+        camera.zone = dest;
+        camera.yoff = y;
+        syoff = y;
+        tyoff = y;
+        teleports++;
+        if (sound != null) {
+            sound.play(ab3d.engine.Sound.TELEPORT, 0, 0, 100, 0xfa, false);
+        }
+        return true;
+    }
+
+    /**
+     * {@code .cantmove}: the height the eye is to fall or rise to, from the
+     * floor of the storey stood on.
+     */
+    private void settleTarget() {
+        Zone z = level.zone(camera.zone);
+        tyoff = (stoodInTop ? z.upperFloorHeight : z.floorHeight) - height;
     }
 
     /**
@@ -313,14 +457,14 @@ public final class Player {
     public void move(int dx, int dz) {
         int x0 = camera.x, z0 = camera.z;
         if (collision != null && collision.blocked(-1, OWN_TYPE, stoodInTop,
-                camera.yoff, height, x0, z0, x0 + dx, z0 + dz, COLLIDE_FLAGS)) {
+                camera.yoff, thingHeight, x0, z0, x0 + dx, z0 + dz, COLLIDE_FLAGS)) {
             return;                          // bra .cantmove
         }
         mover.enterStorey(stoodInTop);       // move.b PLR1_StoodInTop,StoodInTop
         mover.move(camera.zone, camera.x, camera.z,
                    camera.x + dx, camera.z + dz,
                    camera.yoff, camera.yoff,
-                   EXT_LEN, height, ducked ? STEP_UP_DUCKED : STEP_UP, STEP_DOWN,
+                   EXT_LEN, thingHeight, ducked ? STEP_UP_DUCKED : STEP_UP, STEP_DOWN,
                    ab3d.engine.Doors.PLAYER1, AWAY_FROM_WALL);
         if (REFUSE_BACKSLIDE
                 && (long) (mover.x - x0) * dx + (long) (mover.z - z0) * dz < 0) {
@@ -334,7 +478,6 @@ public final class Player {
         if (mover.zone >= 0 && mover.zone < level.zones.length && fits(mover.zone)) {
             camera.zone = mover.zone;
         }
-        settleHeight();
     }
 
 

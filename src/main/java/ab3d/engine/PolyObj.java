@@ -243,30 +243,55 @@ public final class PolyObj {
      */
     private void drawParts(VectorModel model, GameObject o) {
         VectorModel.Part[] parts = model.parts();
-        long[] key = new long[parts.length];
-        Integer[] order = new Integer[parts.length];
+        // PartBuffer: sixteen slots of key and part, emptied to $8001xxxx so
+        // that any real key goes in ahead of them
+        int[] keys = new int[PART_SLOTS];
+        int[] which = new int[PART_SLOTS];
+        java.util.Arrays.fill(keys, EMPTY_PART);
         for (int i = 0; i < parts.length; i++) {
             int p = parts[i].pointIndex();
             if (p < 0 || p >= model.pointCount()) {
-                key[i] = Long.MIN_VALUE;
-            } else {
-                long dx = rotX[p] >> 7;
-                long dy = rotY[p] >> 7;
-                long dz = rotZ[p];
-                key[i] = dx * dx + dy * dy + dz * dz;
+                continue;
             }
-            order[i] = i;
+            // asr.l #7 then muls: each term is the low word squared, and the
+            // sum is a longword that is allowed to wrap
+            int dx = (short) (rotX[p] >> 7);
+            int dy = (short) (rotY[p] >> 7);
+            int dz = (short) rotZ[p];
+            int key = dx * dx + dy * dy + dz * dz;
+            // stillfront: past every slot whose key is greater, so a part
+            // goes in ahead of an equal one already there
+            int at = 0;
+            while (at < PART_SLOTS && key < keys[at]) {
+                at++;
+            }
+            if (at >= PART_SLOTS) {
+                continue;
+            }
+            for (int k = PART_SLOTS - 1; k > at; k--) {     // domoreshift
+                keys[k] = keys[k - 1];
+                which[k] = which[k - 1];
+            }
+            keys[at] = key;
+            which[at] = i;
         }
-        java.util.Arrays.sort(order, (a, b) -> Long.compare(key[b], key[a]));
 
-        for (Integer i : order) {
-            for (VectorModel.Polygon face : parts[i].faces()) {
+        for (int slot = 0; slot < PART_SLOTS; slot++) {
+            if (keys[slot] < 0) {
+                break;                              // blt nomoreparts
+            }
+            for (VectorModel.Polygon face : parts[which[slot]].faces()) {
                 if (face.edges() > 0) {
                     face(face, model.pointCount());
                 }
             }
         }
     }
+
+    /** {@code move.w #31,d0} over four-byte steps: sixteen eight-byte slots. */
+    private static final int PART_SLOTS = 16;
+    /** {@code move.w #$8001,(a2)}: an empty slot's key, as negative as any. */
+    private static final int EMPTY_PART = 0x80018001;
 
     /**
      * {@code doapoly}: one face, culled, clipped, and filled.
@@ -303,6 +328,9 @@ public final class PolyObj {
             return;
         }
 
+        // Left and Right are both columns drawn: sub.w d1,d7 / ble polybehind
+        // turns away a face one column wide, and dbra d7,dopoly takes the
+        // rest from Left to Right inclusive
         int lo = left, hi = right;
         if (hi <= s.leftClip || lo >= s.rightClip) {
             return;
@@ -312,6 +340,7 @@ public final class PolyObj {
         if (hi <= lo) {
             return;
         }
+        hi++;
 
         int shade = shadeOf(cross, f.divisor(), objBright);
         fill(f, lo, hi, shade);
@@ -384,7 +413,9 @@ public final class PolyObj {
             v += dv * skip;
             from = s.leftClip;
         }
-        int to = Math.min(bx, s.rightClip);
+        // dbra d4,.putinline over dx: both ends of the edge go in, the right
+        // one clipped to rightclipb-1
+        int to = Math.min(bx, s.rightClip - 1) + 1;
         if (to <= from) {
             return;
         }
@@ -445,7 +476,8 @@ public final class PolyObj {
                 continue;
             }
 
-            int screen = (objIntoCop[col] & 0xffff) / 2 + from * EngineState.ROW_WORDS;
+            // add.l ontoscr(pc,d1.w*4),a3: one row down, as for the sprites
+            int screen = (objIntoCop[col] & 0xffff) / 2 + (from + 1) * EngineState.ROW_WORDS;
             for (int row = from; row < to; row++) {
                 int texel = (((v >> 16) << 8) | ((u >> 16) & 0xff)) & TEXEL_MASK;
                 int at = texture + texel * 4;

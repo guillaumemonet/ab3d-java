@@ -272,7 +272,10 @@ public final class Robot {
     /** {@code GoInDirection} or {@code HeadTowardsAng}, then {@code MoveObject}. */
     private int moveTo(int base, int zone, int oldX, int oldZ, int newX, int newZ) {
         int pt = lv.data.s16(base + Obj.POINT);
-        int feet = (lv.data.s16(base + Obj.HEIGHT) << 7) - FEET;
+        // ext.l / asl.l #7 / sub.w #40*128,d0: a word subtraction on a long, so
+        // the borrow out of the low word is lost
+        int y = lv.data.s16(base + Obj.HEIGHT) << 7;
+        int feet = (y & 0xffff0000) | ((y - FEET) & 0xffff);
         boolean inTop = lv.data.u8(base + Obj.IN_TOP) != 0;
         mover.enterStorey(inTop);
         mover.move(zone, oldX, oldZ, newX, newZ, feet, feet, EXT_LEN,
@@ -326,7 +329,9 @@ public final class Robot {
     /** {@code jsr FireAtPlayer1} with a grenade: lobbed, and it bounces. */
     private void fire(int base, int px, int pz) {
         shots++;
-        sound.play(Sound.BADDIE_GUN, 0, 0, 100, lv.data.u8(base + 1), false);
+        if (bullets == null || bullets.enemyShotFree()) {   // only with a free record
+            sound.play(Sound.BADDIE_GUN, 0, 0, 100, lv.data.u8(base + 1), false);
+        }
         int pt = lv.data.s16(base + Obj.POINT);
         if (bullets == null || guns == null || pt < 0
                 || pt >= lv.objectPointX.length) {

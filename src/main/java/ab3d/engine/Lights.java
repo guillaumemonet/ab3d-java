@@ -20,8 +20,13 @@ public final class Lights {
     private final BrightAnim animations;
     /** The light of each room, its lower storey and its upper. */
     private final int[] lower, upper;
-    /** The light of each corner. */
+    /** The light of each corner: {@code CurrentPointBrights}, lower word. */
     public final int[] points;
+    /**
+     * The upper word of each entry, which the upper storey is drawn with
+     * ({@code move.l #CurrentPointBrights+2,PointBrightsPtr}).
+     */
+    public final int[] upperPoints;
     /** Explosions that lit something, for checking. */
     public int flashes;
 
@@ -31,6 +36,7 @@ public final class Lights {
         this.lower = new int[level.zones.length];
         this.upper = new int[level.zones.length];
         this.points = new int[level.numPoints];
+        this.upperPoints = new int[level.numPoints];
         refresh();
     }
 
@@ -43,6 +49,7 @@ public final class Lights {
         }
         for (int i = 0; i < points.length; i++) {
             points[i] = animations.resolvePoint(lv.pointBrightRaw[i]);
+            upperPoints[i] = animations.resolvePoint(lv.pointBrightUpperRaw[i]);
         }
     }
 
@@ -59,7 +66,8 @@ public final class Lights {
         Zone room = lv.zone(zone);
         for (int point : room.points) {
             if (point >= 0 && point < points.length) {
-                points[point] += change;
+                points[point] += change;            // add.w d1,(a1,d2.w*4)
+                upperPoints[point] += change;       // add.w d1,2(a1,d2.w*4)
             }
         }
         brighten(zone, change);

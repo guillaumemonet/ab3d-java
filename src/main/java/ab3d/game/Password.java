@@ -33,7 +33,7 @@ public final class Password {
      *
      * @param gunFlags which guns are held, as {@code GETSTATS} reads them:
      *                 bits seven to four of the second byte, for guns one,
-     *                 two, four and seven
+     *                 two, four and seven -- here bits three to nought
      * @param gunAmmo  the rounds in guns nought, one, two, four and seven
      */
     public record State(int energy, int level, int gunFlags, int[] gunAmmo) {
@@ -75,22 +75,14 @@ public final class Password {
     /**
      * {@code CALCPASSWORD}: the eight bytes, before they are mixed.
      *
-     * The gun nibble is written the way the original writes it, which is not
-     * the way it is read. {@code CALCPASSWORD} tests the four guns with four
-     * {@code sne d0} in a row, and {@code sne} sets the whole byte rather than
-     * one bit, so each test wipes the one before it and the shifts between
-     * them move nothing. Only the last gun survives, and the {@code lsr #3}
-     * and {@code and #$f0} that follow leave it in bit four.
-     * {@code GETSTATS} then reads bits seven to four as four separate guns.
-     * So a password the game hands out can never restore more than gun seven,
-     * whatever the player was carrying.
+     * The gun nibble is worked out by {@link #gunBits}, the way the original
+     * works it out; it comes to the four guns in bits seven to four, which is
+     * where {@code GETSTATS} reads them back.
      */
     public static int[] buffer(State s) {
         int[] b = new int[BYTES];
         b[0] = parity(s.energy() & 0xff);
-        // sne d0 four times: only the last test is left, and it lands in bit 4
-        int guns = (s.gunFlags() & 1) != 0 ? 0x10 : 0;
-        b[1] = guns | (s.level() & 0x0f);
+        b[1] = gunBits(s.gunFlags()) | (s.level() & 0x0f);
         for (int i = 0; i < 5 && i < s.gunAmmo().length; i++) {
             b[2 + i] = parity((s.gunAmmo()[i] >> 3) & 0xff);
         }
@@ -99,6 +91,26 @@ public final class Password {
     }
 
     /** {@code eor.b #%10110101,d0 / neg.b d0 / add.b #50,d0}. */
+    /**
+     * {@code CALCPASSWORD}'s guns: {@code sne d0} on the low byte, then
+     * {@code lsl.w #1}, four times, then {@code lsr.w #3 / and.b #%11110000}.
+     * Each shift carries the earlier answers up into the high byte, so all four
+     * survive, the first gun highest -- run as the original runs it.
+     *
+     * @param flags bit 3 gun one, bit 2 gun two, bit 1 gun four, bit 0 gun seven,
+     *              as {@link #decode} gives them back
+     */
+    static int gunBits(int flags) {
+        int d0 = 0;
+        for (int i = 3; i >= 0; i--) {
+            d0 = (d0 & 0xff00) | ((flags >> i & 1) != 0 ? 0xff : 0);   // sne d0
+            if (i > 0) {
+                d0 = (d0 << 1) & 0xffff;                                // lsl.w #1
+            }
+        }
+        return (d0 >> 3) & 0xf0;
+    }
+
     public static int check(int value) {
         return (-((value ^ CHECK_EOR) & 0xff) + CHECK_ADD) & 0xff;
     }

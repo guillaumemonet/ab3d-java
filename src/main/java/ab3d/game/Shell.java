@@ -203,11 +203,35 @@ public final class Shell {
     public void endLevel(boolean won, Password.State state) {
         if (won) {
             setLevel(maxLevel + 1);                 // add.w #1,MAXLEVEL
-            writePassword(Password.encode(
+            String word = Password.encode(
                     new Password.State(state.energy(), maxLevel,
-                                       state.gunFlags(), state.gunAmmo())));
+                                       state.gunFlags(), state.gunAmmo()));
+            writePassword(word);
+            // PASSLINETOGAME / GETSTATS: what the next level starts with is
+            // what the password says, rounded the way it rounds
+            carried = Password.decode(word);
         }
         this.won = won;
+        this.state = State.ENDED;
+        fade = 0;
+        fadingUp = true;
+        drawn = false;
+    }
+
+    /**
+     * The player's state as the last password holds it -- energy, guns and
+     * their ammunition -- which {@code GETSTATS} hands to the next level after
+     * every level, won or lost. Null until a level is won or a password taken:
+     * then {@code DEFAULTGAME}'s own state, which is what its password says.
+     */
+    public Password.State carried;
+
+    /**
+     * {@code endnomusic}: Escape during play. The level is left as it stands --
+     * no jingle, no new password, nothing carried -- and the menu comes back.
+     */
+    public void quitLevel() {
+        this.won = false;
         this.state = State.ENDED;
         fade = 0;
         fadingUp = true;
@@ -361,6 +385,7 @@ public final class Shell {
         typing = false;
         Password.State got = Password.decode(typed.toString());
         if (got != null) {
+            carried = got;                          // bsr GETSTATS
             setLevel(got.level());
             levelChanged = true;
         }

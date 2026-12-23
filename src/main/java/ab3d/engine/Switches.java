@@ -96,35 +96,35 @@ public final class Switches {
      */
     public int update(int conditions, int frames, int px, int pz, boolean spaceTapped) {
         for (Switch sw : switches) {
-            if (sw.present < 0) {
-                continue;                          // blt .NotCloseEnough
-            }
-
-            if (spaceTapped && within(sw, px, pz)) {
+            // p1_SpaceIsPressed: only this half looks at whether the switch is
+            // there (move.w (a0),d3 / blt .NotCloseEnough)
+            if (spaceTapped && sw.present >= 0 && within(sw, px, pz)) {
                 // not.b 10(a0): the press toggles the state, the bit and the tile
                 sw.on = !sw.on;
                 paint(sw);
-                sound.play(Sound.SWITCH, 0, 0, 50, 0xf8, false);
                 conditions ^= 1 << sw.bit;         // bchg d3,d4
                 sw.timer = 0;                      // move.b #0,3(a0)
-                g.setS16(sw.at + 10, sw.on ? 0xff : 0);
-                continue;
+                g.setU8(sw.at + 3, 0);
+                g.setU8(sw.at + 10, sw.on ? 0xff : 0);
+                sound.play(Sound.SWITCH, 0, 0, 50, 0xfc, true);
+                // and on to backtoend: the release countdown starts this pass
             }
 
-            // The auto-release, at the top of the routine
+            // backtoend: the auto-release
             if (!sw.auto || !sw.on) {
                 continue;                          // tst.b 2(a0) / tst.b 10(a0)
             }
             int step = (short) (Math.max(1, frames) * 4);   // add.w d1,d1 twice
             sw.timer = (sw.timer - step) & 0xff;   // sub.b d1,3(a0)
-            g.setS16(sw.at + 2, (sw.auto ? 0x100 : 0) | (sw.timer & 0xff));
+            g.setU8(sw.at + 3, sw.timer);
             if (sw.timer != 0) {
                 continue;                          // bne nobutt
             }
             sw.on = false;                         // move.b #0,10(a0)
+            g.setU8(sw.at + 10, 0);
             paint(sw);
             conditions &= ~(1 << sw.bit);          // bclr d3,d4
-            g.setS16(sw.at + 10, 0);
+            sound.play(Sound.SWITCH, 0, 0, 50, 0xfc, true);
         }
         return conditions;
     }

@@ -62,7 +62,7 @@ public final class Bullets {
     /** The rooms' light, which an explosion brightens for a moment. */
     public Lights lights;
     /** Where the fireballs of an explosion land, and how tracers go astray. */
-    private final Enemy.Rand rand = new Enemy.Rand();
+    Enemy.Rand rand = new Enemy.Rand();
     /**
      * The part of a unit each object's position carries beyond the whole one.
      * A shot's speed is seldom a whole number, and without this it would drift
@@ -147,6 +147,11 @@ public final class Bullets {
      *
      * @param toY the height to aim at, from {@link #playerAimHeight()}
      */
+    /** Whether {@code FireAtPlayer1} would find a free record for a shot. */
+    public boolean enemyShotFree() {
+        return free(lv.ptrEnemyShots) >= 0;
+    }
+
     public boolean fireEnemy(GunData guns, int shotType, int power, int speed,
                              int shift, int offMult, int x, int z, int y,
                              int zone, boolean inTop, int toX, int toZ, int toY) {
@@ -356,6 +361,17 @@ public final class Bullets {
      * from there, which for the rocket and the grenade is the point of them.
      */
     private void pop(int base) {
+        AlienControl.Spot here = alien.spotOf(base);
+        pop(base, here, here);
+    }
+
+    /**
+     * @param from   {@code Viewerx}, {@code Viewerz} and the room the sight
+     *               test starts in
+     * @param middle {@code middlex}, {@code middlez}: where the fireballs go
+     *               from and the room that lights up
+     */
+    private void pop(int base, AlienControl.Spot from, AlienControl.Spot middle) {
         lv.data.setU8(base + Obj.SHOT_STATUS, 1);
         lv.data.setU8(base + Obj.SHOT_ANIM, 0);
         // HitNoises: the rocket and the grenade make the boom the barrels make,
@@ -368,7 +384,7 @@ public final class Bullets {
         }
         int force = anims.force(shot);
         if (force != 0) {
-            blastAt(alien.spotOf(base), force);
+            blastAt(from, force, middle);
         }
     }
 
@@ -456,9 +472,13 @@ public final class Bullets {
      * line of sight is what keeps it from going through walls.
      */
     public void blastAt(AlienControl.Spot from, int force) {
+        blastAt(from, force, from);
+    }
+
+    private void blastAt(AlienControl.Spot from, int force, AlienControl.Spot middle) {
         blasts++;
         if (lights != null) {
-            lights.flash(from.zone(), force);
+            lights.flash(middle.zone(), force);
         }
         for (int i = 0; i < lv.objects.size(); i++) {
             int at = lv.ptrObjects + i * Obj.SIZE;
@@ -487,7 +507,7 @@ public final class Bullets {
             blastDamage += force;
             blastHits++;
         }
-        fireballs(from);
+        fireballs(middle);
     }
 
     /**
@@ -561,12 +581,14 @@ public final class Bullets {
     /**
      * {@code add.b d5,damagetaken(a2)}.
      *
-     * Held at a hundred and twenty-seven: past it the original's byte turns
-     * negative and a body hit by two rockets at once would be healed.
+     * A byte, and it wraps as the original's does: two rockets landing in the
+     * same pass can come to more than two hundred and fifty-five and leave the
+     * thing with lives to spare, and the armoured kinds read a total past a
+     * hundred and twenty-seven as negative.
      */
     private void hurt(int at, int damage) {
         lv.data.setU8(at + Obj.DAMAGE_TAKEN,
-                      Math.min(127, lv.data.u8(at + Obj.DAMAGE_TAKEN) + damage));
+                      (lv.data.u8(at + Obj.DAMAGE_TAKEN) + damage) & 0xff);
     }
 
     /**
@@ -699,7 +721,15 @@ public final class Bullets {
                 bounceOffWall(base);
             } else {
                 setHeight(base, mover.hitHeight);
-                pop(base);
+                // .hitsomething runs ComputeBlast before lab: has written the
+                // new zone and position back: the flash, the line of sight and
+                // the fireballs start from where the shot was, the damage is
+                // measured from the point on the wall
+                AlienControl.Spot now = alien.spotOf(base);
+                AlienControl.Spot was = new AlienControl.Spot(zone, inTop, oldX, oldZ,
+                                                              now.height());
+                pop(base, new AlienControl.Spot(zone, inTop, now.x(), now.z(),
+                                                now.height()), was);
                 timeUp = false;
             }
         }

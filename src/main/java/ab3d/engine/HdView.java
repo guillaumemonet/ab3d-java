@@ -280,6 +280,9 @@ public final class HdView {
         int corners = g.s16(at + 2) + 1;
         double worldY = g.s16(at) * 64.0;
         double drop = worldY - eyeY;
+        if (isWater) {
+            roof = drop < 0;                        // move.w #3,d0: both ways up
+        }
         if (worldY < s.topOfRoom || worldY > s.botOfRoom
                 || drop == 0 || (drop < 0) != roof) {
             return;

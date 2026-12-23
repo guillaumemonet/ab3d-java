@@ -110,11 +110,13 @@ public final class Doors {
      */
     private static int openMask(int kind, boolean spaceTapped) {
         return switch (kind) {
-            case 0 -> spaceTapped ? PLAYER1 : 0;      // door0, plus p2's bit
             case 1 -> 0x900;                          // door1: either player
             case 2 -> 0x400;                          // door2
             case 3 -> 0x200;                          // door3
-            default -> RESET;                         // door4 and up
+            case 4 -> RESET;                          // door4
+            case 5 -> 0;                              // door5: never
+            // door0, and anything from 6 up, which the chain lets fall into it
+            default -> spaceTapped ? PLAYER1 : 0;
         };
     }
 
@@ -144,6 +146,17 @@ public final class Doors {
      * @param conditions {@code Conditions}, the bits the switches have set
      */
     public void update(int frames, boolean spaceTapped, int conditions) {
+        update(frames, spaceTapped, conditions, -1);
+    }
+
+    /**
+     * @param playerZone {@code PLR1_Zone}: a door that is not fully open and
+     *                   not opening goes straight back up when the player stands
+     *                   in its zone, whatever its conditions -- so it never
+     *                   closes on them
+     */
+    public void update(int frames, boolean spaceTapped, int conditions,
+                       int playerZone) {
         for (Door d : doors) {
             int height = (short) (d.height + Fixed.mul(d.speed, Math.max(1, frames)));
             int speed = d.speed;
@@ -163,6 +176,11 @@ public final class Doors {
             // trigger entirely. Nine doors in level_a wait on one, so skipping
             // this makes locked doors open on a touch.
             boolean satisfied = (d.conditions & conditions) == d.conditions;
+            // NotGoBackUp: cmp.w PLR1_Zone,d5 / tst.b dooropen / tst.w d2 / blt
+            boolean goBackUp = d.zone == playerZone && !open && speed >= 0;
+            if (goBackUp) {
+                satisfied = true;               // bra backfromtst: no condition test
+            }
 
             // The trigger mask, and the speed a match would set
             int mask;
@@ -177,6 +195,10 @@ public final class Doors {
             } else {
                 mask = 0;                         // mid-travel
                 newSpeed = 0;
+            }
+            if (goBackUp) {
+                mask = RESET;                     // move.w #$8000,d1
+                newSpeed = OPEN_SPEED;            // move.w #-16,d7
             }
             if (!satisfied) {
                 mask = 0;                         // dothesimplething
@@ -196,6 +218,7 @@ public final class Doors {
                 lv.data.setS16(flagAt, satisfied ? RESET : 0);
                 if ((flags & mask) != 0) {
                     hit = true;
+                    sound.play(Sound.DOOR, 0, 0, 50, 0xfd, false);
                 }
             }
             if (hit) {
@@ -226,7 +249,8 @@ public final class Doors {
             lv.data.setS32(lv.zone(d.zone).offset + 6, roof);
             lv.zone(d.zone).roofHeight = roof;
         }
-        int texOff = -offset & 255;
+        // move.w d3,d0 / neg.w d0 / and.w #255,d0, d3 being height asr 2
+        int texOff = -(short) (height >> 2) & 255;
         for (int[] w : d.walls) {
             if (w[1] > 0) {
                 g.setS32(w[1] + 10, w[2] + texOff);

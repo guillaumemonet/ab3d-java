@@ -61,6 +61,9 @@ public final class Collision {
         int myTop = newY >> 7;                          // asr.l #7,myTop
         int myBottom = (newY + thingHeight) >> 7;          // add.l thingheight / asr.l #7
         int own = boxes.width(selfType);             // lea (a2,d0.w*8),a3
+        // d6 and d7: the storey and the flags, until the moving-away test
+        // overwrites both with its squares (see below)
+        int storey = -1;
         for (int base = lv.ptrObjects; lv.data.inRange(base, Obj.SIZE);
              base += Obj.SIZE) {
             int pt = lv.data.s16(base + Obj.POINT);
@@ -74,12 +77,13 @@ public final class Collision {
                     || lv.data.u8(base + Obj.NUM_LIVES) == 0) {
                 continue;
             }
-            if ((lv.data.u8(base + Obj.IN_TOP) != 0) != inTop) {
+            if (storey < 0 ? (lv.data.u8(base + Obj.IN_TOP) != 0) != inTop
+                           : lv.data.u8(base + Obj.IN_TOP) != storey) {
                 continue;                            // eor.b d6,d1 / bne
             }
             int type = lv.data.s8(base + Obj.TYPE);
-            if (type < 0 || type > 31 || (flags & (1 << type)) == 0) {
-                continue;                            // btst d3,d7
+            if (type < 0 || (flags & (1 << (type & 31))) == 0) {
+                continue;                            // btst d3,d7: modulo 32
             }
             // move.w 4(a0),d1 / sub.w 2(a2,d3.w*8),d1 / cmp.w d1,myBottom / blt
             int low = (short) (lv.data.s16(base + Obj.HEIGHT) - boxes.height(type));
@@ -98,18 +102,26 @@ public final class Collision {
             if (gap > boxes.width(type)) {
                 continue;                            // cmp.w (a2,d3.w*8) / bgt
             }
-            long dNew = sq((short) (ox - newX)) + sq((short) (oz - newZ));
-            long dOld = sq((short) (ox - oldX)) + sq((short) (oz - oldZ));
+            if (az > ax) {
+                hits++;                              // mostly along z: st hitwall
+                return true;                         // with no moving-away test
+            }
+            // .checkx: allowed through if moving away. The original works the
+            // squares out in d6 and d7, the registers that held the storey and
+            // the flags, and goes on round the loop with them: everything
+            // further down the list is then tested against those.
+            int sqX = (short) (ox - newX) * (short) (ox - newX);
+            int dNew = sqX + (short) (oz - newZ) * (short) (oz - newZ);
+            int dOld = (short) (ox - oldX) * (short) (ox - oldX)
+                     + (short) (oz - oldZ) * (short) (oz - oldZ);
             if (dNew > dOld) {
+                storey = sqX & 0xff;                 // move.w d1,d6 / muls d6,d6
+                flags = dNew;                        // add.l d6,d7
                 continue;                            // cmp.l d2,d7 / bgt: moving away
             }
             hits++;
             return true;                             // st hitwall
         }
         return false;
-    }
-
-    private static long sq(int v) {
-        return (long) v * v;
     }
 }

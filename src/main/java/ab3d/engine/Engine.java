@@ -31,10 +31,19 @@ import java.io.IOException;
 public final class Engine {
 
     private final EngineState s;
+
+    /** {@code xwobble}, from the player's stride: the sway the view is drawn with. */
+    public void sway(int xwobble) {
+        s.xwobble = xwobble;
+    }
     private final Level lv;
     private final BinReader g;
 
     private final PointRotation rotate;
+    /** {@code GetRand}'s {@code Rand1}, shared by everything that rolls. */
+    public final Enemy.Rand rand = new Enemy.Rand();
+    /** Whether a picture has been drawn, which leaves {@code ObjRotated} set. */
+    private boolean drawnOnce;
     private final OrderZones order;
     private final WallDraw wallDraw;
     private final WallSubdivide subdivide = new WallSubdivide();
@@ -174,14 +183,18 @@ public final class Engine {
         this.shot = new PlayerShot(level, this.sine,
                                    ab3d.data.ColBox.load(game), this.gunData);
         this.alienControl = new AlienControl(level, this.sine);
+        // one Rand1 for the whole game, as there is one GetRand
         this.enemies = new Enemy(level, this.alienControl, new MoveObject(level),
-                                 new Enemy.Rand());
+                                 this.rand);
         this.objectHandler.enemies = this.enemies;
+        this.enemies.objRotX = s.objRotX;
+        this.enemies.objRotZ = s.objRotZ;
         ab3d.data.ColBox boxes = ab3d.data.ColBox.load(game);
         this.bullets = new Bullets(level, new MoveObject(level), boxes,
                                    ab3d.data.BulletAnims.load(game),
                                    this.alienControl);
         this.objectHandler.bullets = this.bullets;
+        this.bullets.rand = this.rand;
         this.objectHandler.gunData = this.gunData;
         this.shot.bullets = this.bullets;
         this.enemies.bullets = this.bullets;
@@ -196,7 +209,7 @@ public final class Engine {
         this.gasPipe = new GasPipe(level, this.bullets, this.sine);
         this.objectHandler.gasPipe = this.gasPipe;
         this.robot = new Robot(level, this.alienControl, new MoveObject(level),
-                               this.sine, new Enemy.Rand());
+                               this.sine, this.rand);
         this.robot.bullets = this.bullets;
         this.robot.lights = this.lights;
         this.robot.guns = this.gunData;
@@ -292,7 +305,12 @@ public final class Engine {
 
     /** {@code DoorRoutine}: moves every door by one frame's worth. */
     public void updateDoors(int frames, boolean spaceTapped) {
-        doors.update(frames, spaceTapped, conditions);
+        updateDoors(frames, spaceTapped, -1);
+    }
+
+    /** With {@code PLR1_Zone}, which keeps a door from closing on the player. */
+    public void updateDoors(int frames, boolean spaceTapped, int playerZone) {
+        doors.update(frames, spaceTapped, conditions, playerZone);
     }
 
     /** {@code LiftRoutine}, called from {@code objmoveanim} beside the doors. */
@@ -348,6 +366,15 @@ public final class Engine {
         // through the same loop it hits an enemy with -- so their record has to
         // carry where they are before anything moves.
         placePlayer(px, pz, py, viewerZone, inTop);
+        if (!drawnOnce) {
+            // ObjRotated is what the last picture left; with none drawn (the
+            // checks run without one) it is worked out from the eye here
+            s.xoff = px;
+            s.zoff = pz;
+            s.sinval = sine.sin(angle);
+            s.cosval = sine.cos(angle);
+            rotate.rotateObjectPoints();
+        }
         objectHandler.frames = Math.max(1, frames);
         // XDIFF1 and ZDIFF1: sixteenths of a unit a tick
         bullets.playerSpeedX = !playerSeen ? 0
@@ -493,6 +520,8 @@ public final class Engine {
         surfacesSeen = 0;
         objectsSeen = 0;
         rejects.clear();
+        fillWater = 0;                         // DrawDisplay: clr.b fillscrnwater
+        eyeZone = zoneIndex;
         s.angpos = angle & 8191;               // move.w d0,angpos
         if (!paced) {
             animate();
@@ -567,6 +596,7 @@ public final class Engine {
         floorShades.clear();
         rotate.rotateLevelPoints(here.points);
         rotate.rotateObjectPoints();
+        drawnOnce = true;
         order.run(here.graphics, s.xoff, s.zoff);
 
         // subroomloop: move.w -(a0),d7, from endoflist backwards
@@ -632,6 +662,7 @@ public final class Engine {
         } else {
             gunPixels = 0;
         }
+        tintWater();                          // after the gun: it is tinted too
     }
 
     /**
@@ -674,8 +705,8 @@ public final class Engine {
         if (hd != null) {
             return hd.clipIsOpen();
         }
-        // cmp.w #95,d0 / bge / tst rightclip / blt / cmp.w d1,d0 / bge
-        return s.leftClip < EngineState.VIEW_COLUMNS - 1
+        // cmp.w #96,d0 / bge / tst rightclip / blt / cmp.w d1,d0 / bge
+        return s.leftClip < EngineState.VIEW_COLUMNS
                 && s.rightClip >= 0
                 && s.leftClip < s.rightClip;
     }
@@ -755,6 +786,8 @@ public final class Engine {
         }
         s.currZone = g.s16(roomOffset);             // move.w (a0)+,d0 / move.w d0,currzone
         s.doUpper = upper;
+        // PointBrightsPtr: CurrentPointBrights, or two bytes on for the upper
+        s.currentPointBright = upper ? lights.upperPoints : lights.points;
         Zone zone = s.currZone >= 0 && s.currZone < lv.zones.length
                 ? lv.zone(s.currZone) : null;
         // doallz: the word may name an animation rather than be a number
@@ -847,11 +880,75 @@ public final class Engine {
      */
     public java.util.List<int[]> wallSpans;
 
+    /** {@code fillscrnwater}: nothing, the whole view, or its lower half. */
+    public int fillWater;
+    public static final int WATER_FULL = 0x0f, WATER_HALF = -1;
+    /** {@code PLR1_Roompt}: the zone the eye is in. */
+    private int eyeZone = -1;
+
+    /**
+     * {@code checkforwater} and the two water tests in {@code itsafloordraw}:
+     * a water surface in the viewer's own zone that lies above the eye, or
+     * above the room part being drawn, tints the whole view; one exactly at
+     * the eye tints the lower half. The tests stand where the original has
+     * them, after the room and clip rejections, so a surface turned away
+     * before them sets nothing.
+     */
+    private void noteWater(BinReader gg, int at) {
+        if (s.currZone != eyeZone) {
+            return;
+        }
+        int height = gg.s16(at);
+        int inRoom = height << 6;
+        if (inRoom < s.topOfRoom) {
+            fillWater = WATER_FULL;
+            return;
+        }
+        if (inRoom > s.botOfRoom || s.leftClip >= s.rightClip
+                || s.botClip - EngineState.CENTRE_Y <= 0) {
+            return;
+        }
+        int below = (short) (height - s.floorYoff);
+        if (below == 0) {
+            fillWater = WATER_HALF;                 // st fillscrnwater
+        } else if (below < 0) {
+            fillWater = WATER_FULL;                 // aboveplayer
+        }
+    }
+
+    /**
+     * The tint itself: {@code and.w #$ff} on every colour word, which takes the
+     * red out and leaves green and blue. Twenty rows at a time, four blocks
+     * for the whole view and two, the lower ones, for half.
+     */
+    private void tintWater() {
+        if (fillWater == 0) {
+            return;
+        }
+        if (hd != null) {
+            int from = fillWater > 0 ? 0 : hd.height / 2;
+            for (int i = from * hd.width; i < hd.pixels.length; i++) {
+                hd.pixels[i] &= 0xff;
+            }
+            return;
+        }
+        int from = fillWater > 0 ? 0 : EngineState.VIEW_ROWS / 2;
+        for (int row = from; row < EngineState.VIEW_ROWS; row++) {
+            int base = s.rowStart(row);
+            for (int col = 0; col < EngineState.VIEW_COLUMNS; col++) {
+                s.screen[base + EngineState.columnWord(col) / 2] &= 0xff;
+            }
+        }
+    }
+
     /** {@code itsafloordraw}, both passes. */
     private void drawSurface(BinReader gg, int at, int type) {
         surfacesSeen++;
+        if (type == PolyLoop.T_WATER) {
+            noteWater(gg, at);
+        }
         if (hd != null) {
-            hd.surface(gg, at, type == PolyLoop.T_ROOF, type == PolyLoop.T_WATER,
+            hd.surface(gg, at, type == PolyLoop.T_ROOF || type == 9 || type == 11, type == PolyLoop.T_WATER,
                        gouraudFloor, wtan, waterOff);
             surfacesDrawn++;
             return;
@@ -868,7 +965,13 @@ public final class Engine {
                 cornersNotRotated++;
             }
         }
-        int kind = type == PolyLoop.T_ROOF ? FloorDraw.ROOF : FloorDraw.FLOOR;
+        // itswater: move.w #3,d0 -- the surface is both, seen from either side
+        // itsachunkyfloor (subq #7) and itsabumpyfloor (sub #9) turn 8..11
+        // back into floor and roof; their bump shading is not drawn, and no
+        // shipped level uses them
+        int kind = type == PolyLoop.T_ROOF || type == 9 || type == 11 ? FloorDraw.ROOF
+                 : type == PolyLoop.T_WATER ? FloorDraw.ROOF | FloorDraw.FLOOR
+                 : FloorDraw.FLOOR;
         FloorDraw.Setup su = floor.setup(gg, at, kind);
         if (!su.visible) {
             note("surface:" + su.rejectedBy);
@@ -948,7 +1051,8 @@ public final class Engine {
         int bottom = s.botOfRoom;
         if (part == ObjDraw.BEFORE_WATER || part == ObjDraw.AFTER_WATER) {
             int water = zone.waterHeight;
-            boolean aboveFirst = water >= s.yoff;
+            // cmp.l yoff,d2 / blt.s .abovefirst: the water above the eye
+            boolean aboveFirst = water < s.yoff;
             if (part == ObjDraw.BEFORE_WATER) {
                 top = aboveFirst ? zone.roofHeight : water;
                 bottom = aboveFirst ? water : zone.floorHeight;

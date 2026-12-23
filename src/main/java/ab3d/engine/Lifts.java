@@ -157,6 +157,8 @@ public final class Lifts {
                 lv.data.setS16(flagAt, satisfied ? RESET : 0);
                 if ((flags & mask) != 0) {
                     hit = true;
+                    // every line that hits makes the noise: sample 5 at 50
+                    sound.play(Sound.DOOR, 0, 0, 50, 0xfe, true);
                 }
             }
             if (hit) {
@@ -165,25 +167,39 @@ public final class Lifts {
             l.speed = speed;
             g.setS16(l.at + 6, speed);
 
-            apply(l, height);
+            apply(l, height, satisfied);
         }
     }
 
     /**
-     * {@code rlift0} and {@code lift0}: which flag bits move a lift of each kind.
+     * {@code tstliftlower} and {@code tstliftraise}: which flag bits move a lift
+     * of each kind.
      *
-     * Standing on it replaces the mask with the one the routine writes back every
-     * frame, so the test always succeeds -- the player aboard needs only to press
-     * the key, while calling it from outside means touching one of its lines.
+     * <ul>
+     *   <li>0 ({@code lift0}), and anything from 4 up or negative, which the
+     *       signed {@code cmp.b} chain lets fall through to it: the action key,
+     *       on one of its lines, or anywhere while standing on it.</li>
+     *   <li>1: touching one of its lines ({@code %100100000000}), or standing
+     *       on it.</li>
+     *   <li>2: always -- it goes by itself as soon as its conditions hold.</li>
+     *   <li>3: never; the lift does not go back that way.</li>
+     * </ul>
      */
-    private static int triggerMask(int kind, boolean spaceTapped, boolean aboard) {
-        if (kind == 0) {
-            if (!spaceTapped) {
-                return 0;
-            }
-            return aboard ? RESET : Doors.PLAYER1;
+    static int triggerMask(int kind, boolean spaceTapped, boolean aboard) {
+        int k = (byte) kind;
+        if (k == 1) {
+            return aboard ? RESET : 0x900;
         }
-        return kind >= 4 ? RESET : 0x900;
+        if (k == 2) {
+            return RESET;
+        }
+        if (k == 3) {
+            return 0;
+        }
+        if (!spaceTapped) {
+            return 0;
+        }
+        return aboard ? RESET : Doors.PLAYER1;
     }
 
     /**
@@ -193,7 +209,7 @@ public final class Lifts {
      * The lift's walls take the height at offset 20 of their record, which is the
      * top edge, where a door's take offset 24, the bottom.
      */
-    private void apply(Lift l, int height) {
+    private void apply(Lift l, int height, boolean satisfied) {
         int offset = height & ~3;
         if (l.facePtr > 0) {
             g.setS16(l.facePtr + 2, offset);
@@ -203,7 +219,11 @@ public final class Lifts {
             lv.data.setS32(lv.zone(l.zone).offset + 2, floor);
             lv.zone(l.zone).floorHeight = floor;
         }
-        int texOff = -offset & 255;
+        // neg.w d0 on height asr 2, and only on the satisfied path and.w #255
+        int texOff = (short) -(short) (height >> 2);
+        if (satisfied) {
+            texOff &= 255;
+        }
         for (int[] w : l.walls) {
             if (w[1] > 0) {
                 g.setS32(w[1] + 10, w[2] + texOff);

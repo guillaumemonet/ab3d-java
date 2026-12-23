@@ -432,6 +432,10 @@ public final class Enemy {
 
     /** Which kind a type byte names, or null when it has no routine here. */
     public static Kind kindOf(int type) {
+        // anims: 15 is not 16, and cmp.b #18 / blt JUMPEYEBALL takes it there
+        if (type == 15) {
+            type = EYE.type();
+        }
         for (Kind k : KINDS) {
             if (k.type() == type) {
                 return k;
@@ -466,6 +470,14 @@ public final class Enemy {
     private static final int NASTY_ATTACK = 0b11111111110111000001;
 
     /** {@code move.l #n,CollideFlags} before the prowl's move, file by file. */
+    /** {@code CollideFlags} as the last prowling caller left it. */
+    private static int lastFlags;
+
+    private static int remember(int flags) {
+        lastFlags = flags;
+        return flags;
+    }
+
     private static int prowlMask(Kind k) {
         if (k == NASTY) {
             return 0b111111110111100001;
@@ -477,7 +489,9 @@ public final class Enemy {
             return 0b11011111110111100001;
         }
         if (k == BIG_RED) {
-            return 0b110111100001;                 // a move.w, so a word's worth
+            // move.w into CollideFlags, a dc.l: the word is the high half, and
+            // the low half keeps the last long anyone wrote there
+            return (0b110111100001 << 16) | (lastFlags & 0xffff);
         }
         return 0b11111111110111100001;             // the marines, the flyers
     }
@@ -747,20 +761,24 @@ public final class Enemy {
         if (teleport(k, base, top)) {
             zone = lv.data.s16(base + Obj.ZONE);
         } else if (collision != null && collision.blocked(pt, k.type(), inTop, top,
-                k.thingHeight(), oldX, oldZ, nx, nz, prowlMask(k))) {
-            lv.data.setS16(base + Obj.OBJ_TIMER, -1);
+                k.thingHeight(), oldX, oldZ, nx, nz, remember(prowlMask(k)))) {
+            if (!k.turns()) {
+                // commented out in flyingscalyball.s and eyeball.s: a flyer
+                // keeps its turn until its timer runs out
+                lv.data.setS16(base + Obj.OBJ_TIMER, -1);
+            }
             bumped++;
         } else {
             move(k, base, zone, inTop, oldX, oldZ, nx, nz, top);
             zone = mover.zone;
-            if (mover.hitWall) {
+            if (mover.hitWall && !k.turns()) {
                 lv.data.setS16(base + Obj.OBJ_TIMER, -1);
             }
         }
         prowled++;
         stand(k, base);
 
-        if (takeDamage(k, base, zone)) {
+        if (takeDamage(k, base, zone, false)) {
             return;                                 // .noexplode, then rts
         }
 
@@ -873,7 +891,7 @@ public final class Enemy {
             }
         }
 
-        if (takeDamage(k, base, zone)) {
+        if (takeDamage(k, base, zone, true)) {
             return;
         }
 
@@ -949,7 +967,7 @@ public final class Enemy {
         lv.data.setS16(base + Obj.FACING, a.facing());  // move.w AngRet,Facing
         stand(k, base);
 
-        if (takeDamage(k, base, zone)) {
+        if (takeDamage(k, base, zone, true)) {
             return;
         }
 
@@ -1060,12 +1078,18 @@ public final class Enemy {
      * squared distance, so the further away it stands the more often it misses --
      * and one that misses bursts on the wall behind the player.
      */
+    /** {@code ObjRotated}: each object as the last view saw it. */
+    public short[] objRotX, objRotZ;
+
     private void shootAt(Kind k, int base, int dist) {
         Traits t = k.traits();
         lv.data.setS16(base + Obj.BRIGHT, t.fireLight);
         shots++;
-        sound.play(t.fireSound, 0, 0, k.projectile() ? 100 : 200,
-                   lv.data.u8(base + 1), false);
+        // FireAtPlayer1 makes its noise only once it has found a free record
+        if (!k.projectile() || bullets == null || bullets.enemyShotFree()) {
+            sound.play(t.fireSound, 0, 0, k.projectile() ? 100 : 200,
+                       lv.data.u8(base + 1), false);
+        }
         if (k.projectile()) {
             if (bullets == null || guns == null) {
                 unported++;
@@ -1079,7 +1103,15 @@ public final class Enemy {
                               bullets.playerAimHeight());
             return;
         }
+        // ObjRotated, not the plain distance: across in whole units, along in
+        // half units (asl.l #2 against add.l d2,d2), so standing in front of
+        // the marine counts four times over and it misses far more often
+        int pt = lv.data.s16(base + Obj.POINT);
         long needed = ((long) dist * dist) >> 6;
+        if (objRotX != null && pt >= 0 && pt < objRotX.length) {
+            int rx = objRotX[pt], rz = objRotZ[pt];
+            needed = (rx * rx + rz * rz) >> 6;      // muls / add.l / asr.l #6
+        }
         for (int i = 0; i < t.pellets; i++) {
             if ((rand.next() & 0x7fff) << 2 > needed) {
                 playerDamage += k.shoot();
@@ -1109,7 +1141,7 @@ public final class Enemy {
      *
      * @return true when it has just died, which ends the frame for it
      */
-    private boolean takeDamage(Kind k, int base, int zone) {
+    private boolean takeDamage(Kind k, int base, int zone, boolean attacking) {
         int raw = lv.data.u8(base + Obj.DAMAGE_TAKEN);
         if (raw == 0) {
             return false;
@@ -1160,6 +1192,11 @@ public final class Enemy {
                 // the damage in pieces, and never fewer than one -- or the fixed
                 // count the later files write instead, move.w #7,d2
                 int pieces = t.pieces >= 0 ? t.pieces : Math.max(1, hurt >> 2);
+                // tree.s and bigredthing.s write move.w #9,d2 on the attack
+                // path and #7 when prowling
+                if (attacking && (k == TREE || k == BIG_RED)) {
+                    pieces = 9;
+                }
                 bullets.explodeIntoBits(base, k.falls() ? 9 : pieces, rand, sine);
             }
         }
@@ -1187,11 +1224,17 @@ public final class Enemy {
         }
         if (k.falls()) {
             lv.data.setS16(base + Obj.FRAME, FALLING);
-            lv.data.setS16(base + Obj.THIRD_TIMER, 30);
-            lv.data.setS16(base + Obj.FOURTH_TIMER, 0);
+            if (!attacking) {
+                // only the prowling path sets the two timers; killed while
+                // attacking, the flyer falls with what they held
+                lv.data.setS16(base + Obj.THIRD_TIMER, 30);
+                lv.data.setS16(base + Obj.FOURTH_TIMER, 0);
+            }
             return true;
         }
-        if (explode && k != NASTY) {
+        // the red alien's attack path skips the scream (blt .notgone); its
+        // prowl path plays it after the splat
+        if (explode && (k != NASTY || !attacking)) {
             sound.play(t.scream, 0, 0, 200, 1, false);
         }
         // .noexplode: twenty-five ticks of dying to play out
@@ -1247,20 +1290,25 @@ public final class Enemy {
     }
 
     /**
-     * {@code GetRand}, which the enemies lean on for every choice they make.
-     *
-     * The original's is seeded from the video beam position, so it cannot be
-     * reproduced exactly and there is nothing to be faithful to. What matters is
-     * only that it is cheap and does not repeat, so this is a plain linear
-     * congruential generator with a fixed seed -- which has the side benefit
-     * that a run can be repeated when checking.
+     * {@code GetRand}: {@code Rand1} plus twenty-nine, exclusive-or
+     * {@code $5f37}, negated, rotated left five -- one sixteen-bit number,
+     * shared by everything in the game that asks for one. In a single-player
+     * game nothing reseeds it from the beam (only the two-player link does), so
+     * it starts at 234 every time and runs the same sequence, with a period of
+     * 11387. The engine hands one of these to everyone, as there is one
+     * {@code Rand1}.
      */
     public static final class Rand {
-        private int state = 0x2f6e2b1;
+        /** {@code Rand1: dc.w 234}. */
+        private int rand1 = 234;
 
         public int next() {
-            state = state * 1103515245 + 12345;
-            return (state >>> 16) & 0xffff;
+            int d0 = (rand1 + 29) & 0xffff;         // add.w #29,d0
+            d0 ^= 0x5f37;                           // eor.w #$5f37,d0
+            d0 = -d0 & 0xffff;                      // neg.w d0
+            d0 = ((d0 << 5) | (d0 >>> 11)) & 0xffff;   // rol.w #5,d0
+            rand1 = d0;
+            return d0;
         }
     }
 }

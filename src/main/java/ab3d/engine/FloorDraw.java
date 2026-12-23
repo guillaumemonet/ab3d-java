@@ -478,7 +478,11 @@ public final class FloorDraw {
         int from = Math.max(top, nearest);
         int to = Math.min(bottom, furthest);
 
-        for (int row = Math.max(0, from); row < to && row < leftSide.length; row++) {
+        // doneclip: move.w d1,d0 / bne / moveq #1,d0, then addq #1,d0 a row --
+        // starting from the horizon the divisors run 1, 2, 3, otherwise they
+        // are the row itself
+        int first = Math.max(0, from);
+        for (int row = first; row < to && row < leftSide.length; row++) {
             if (leftSide[row] == Integer.MIN_VALUE || rightSide[row] == Integer.MIN_VALUE) {
                 rowsClipped++;
                 continue;
@@ -495,8 +499,7 @@ public final class FloorDraw {
             out.row = row;
             out.left = left;
             out.right = right;
-            // the horizon row is held away from zero
-            out.depth = Fixed.divide(setup.distAddr * 64, Math.max(1, row));
+            out.depth = Fixed.divide(setup.distAddr * 64, first == 0 ? row + 1 : row);
             rows.add(out);
         }
     }

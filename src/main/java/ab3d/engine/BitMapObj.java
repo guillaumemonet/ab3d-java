@@ -232,7 +232,7 @@ public final class BitMapObj {
         lastRows = height;
         lastShade = shade;
 
-        int topRow = s.rowStart(top);
+        int topRow = s.rowStart(top + 1);      // ontoscr starts at 104*4: a row down
         int across = 0;                        // 16.16
         for (int c = left; c < left + columns && c < objIntoCop.length; c++) {
             int column = firstColumn + (across >> 16);

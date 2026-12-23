@@ -155,8 +155,12 @@ public final class StripDraw {
         // the walk starts at the clipped top row and takes in the bottom one
         int v = base + start * step;
 
-        int screen = s.rowStart(start) + (xToCop[column] & 0xffff) / 2;
-        for (int row = start; row <= end; row++) {
+        // add.l timeslarge(pc,d5.w*4),a3: the table starts at one row down,
+        // and the dbcc that picks the loop takes one off the count -- so the
+        // texture of rows start..end-1 lands on screen rows start+1..end,
+        // level with the floor, which is drawn from frompt+104*4*41
+        int screen = s.rowStart(start + 1) + (xToCop[column] & 0xffff) / 2;
+        for (int row = start; row < end; row++) {
             int texelRow = ((v >> 16) + w.totalYoff) & w.valAnd;
             int texel = tex.texel(strip, texelRow, height, sub);
             if (screen >= 0 && screen < s.screen.length) {

@@ -42,7 +42,7 @@ public final class PolyLoop {
 
     /** What a run of the dispatch did, for checking the transcription. */
     public static final class Result {
-        public int walls, surfaces, objects, setClips, backdrops, others;
+        public int walls, surfaces, objects, setClips, backdrops, others, skippedTags;
         /** Offset just past the terminator, or where the walk gave up. */
         public int end;
         /** True when the stream ended on its negative type word. */
@@ -121,8 +121,9 @@ public final class PolyLoop {
                     at = limit;
                 }
                 default -> {
-                    r.badTag = tag;
-                    at = limit;
+                    // past 13: bra polyloop -- the word is passed over and the
+                    // next one read as a tag (no shipped level has one)
+                    r.skippedTags++;
                 }
             }
         }

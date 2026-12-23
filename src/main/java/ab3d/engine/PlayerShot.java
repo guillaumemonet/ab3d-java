@@ -281,7 +281,7 @@ public final class PlayerShot {
         }
         int damage = guns.byteAt(gun, GunData.DAMAGE);
         int at = base + Obj.DAMAGE_TAKEN;
-        lv.data.setU8(at, Math.min(127, lv.data.u8(at) + damage));
+        lv.data.setU8(at, (lv.data.u8(at) + damage) & 0xff);   // add.b: wraps
         lv.data.setS16(base + Obj.IMPACT_X, (dirX << 3) >> 16);
         lv.data.setS16(base + Obj.IMPACT_Z, (dirZ << 3) >> 16);
         damageDealt += damage;

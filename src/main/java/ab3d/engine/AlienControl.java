@@ -63,7 +63,8 @@ public final class AlienControl {
         if (across > 0) {
             return across > -along ? 1 : 2;     // right, else away
         }
-        return across > along ? 3 : 2;          // left, else away
+        // cmp.l d4,d0 / bgt LEFTFRAME: more across than along is the side
+        return along > across ? 3 : 2;          // left, else away
     }
 
     /**
