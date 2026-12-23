@@ -244,6 +244,16 @@ public final class Player {
         return (int) (sz >> 16);
     }
 
+    /** {@link #syoff}, la hauteur de l'œil des commandes, pour les vérifications. */
+    public long controlY() {
+        return syoff;
+    }
+
+    /** {@link #yvel}, la vitesse de chute, pour les vérifications. */
+    public int fallSpeed() {
+        return yvel;
+    }
+
     private void resync() {
         if (synced && camera.x == syncX && camera.z == syncZ) {
             return;
