@@ -453,8 +453,8 @@ public final class Player {
     /**
      * Whether a move that comes out behind where it started is thrown away.
      *
-     * On, like {@code MoveObject.REFUSE_STRAY} and for the same reason: the
-     * transcribed slide leaves a residue the original's does not. Pushed into
+     * On in the game, which moves the player every frame where the original
+     * moves them once a pass. Pushed into
      * a corner -- a wall and an opening meeting at an angle, as by the start of
      * the first level -- the two projections put the player a few units
      * <em>back</em> from one start and forward again from the next, so they
