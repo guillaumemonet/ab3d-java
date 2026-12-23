@@ -1,0 +1,14 @@
+{
+    "$schema": "../../amiga-port-kit/schema/config_adf.schema.json",
+    "game": "Alien Breed 3D",
+    "id": "ab3d",
+    "data": {
+        "required": true,
+        "format": "ADF",
+        "localImport": true,
+        "disks": [
+            { "id": "disk1", "label": "Disk 1", "sps": 624, "spsDisk": 1, "sha256": ["5db25862fde61245136eb059db476d684c6051c980d03ed3fc6ffd89a4d3320a"], "volume": "ab3d1", "files": ["abd.pk"] },
+            { "id": "disk2", "label": "Disk 2", "sps": 624, "spsDisk": 2, "sha256": ["6a9a4347b8e44b6dc293b08700d4e8b47e6d830668eada1a68ce2ec9e8e2ff51"], "volume": "ab3d2", "files": ["levels/level_a/twolev.bin"] }
+        ]
+    }
+}

@@ -42,7 +42,7 @@ public final class TableCheck {
                     + "-Dab3d.root at the Team17 source release to run it.");
             return;
         }
-        GameData none = GameData.from(Path.of("no-such-source-tree"), real.disk());
+        GameData none = real.withRoot(Path.of("no-such-source-tree"));
 
         EndZones a = EndZones.load(real);
         EndZones b = EndZones.load(none);

@@ -1,275 +1,189 @@
 package ab3d.data;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
 /**
- * Locates the original AB3D data files.
+ * Où le jeu prend ses fichiers : les deux disquettes d'origine, montées par amiga-port-kit.
  *
- * The assembly sources address them through AmigaOS assigns:
- * {@code AB3D1:includes/...} for the shared graphics, and
- * {@code ab3d2:levels/...} for the per-level files. Both live under the
- * ab3d-rtg checkout, so a single root is enough.
+ * <p>Tout ce que le jeu lit vient de là : les niveaux, les sons, les sprites, les textures sur les
+ * disquettes, et ce que l'exécutable {@code abd.pk} avait compilé en lui (tables, palettes, modèles
+ * 3D), dépacké de ce même exécutable par {@link ShippedExe}. Le dépôt ne porte aucune donnée du jeu.
+ *
+ * <p>L'arbre des sources publiées ({@code -Dab3d.root}, par défaut {@code ../ab3d-rtg}) ne sert
+ * qu'au développement : les niveaux de test des auteurs et les vérifications qui comparent le
+ * portage aux sources. Le jeu ne le demande pas.
  */
 public final class GameData {
 
+    /** Les disquettes montées : la racine d'un volume en mémoire. */
+    private final Path disks;
+    /** L'arbre des sources, s'il est là. */
     private final Path root;
 
-    public GameData(Path root) {
+    private GameData(Path disks, Path root) {
+        this.disks = disks;
         this.root = root.toAbsolutePath().normalize();
     }
 
-    /**
-     * Where the contents of the original floppies were extracted, if anywhere.
-     * Levels there are named {@code levels/level_a/twolev.bin} and are packed.
-     */
-    private Path disk;
+    private static Path mounted;
 
     /**
-     * Resolves the roots from the {@code ab3d.root} and {@code ab3d.disk}
-     * properties, or from what the first run remembered.
-     *
-     * A checkout run from its own tree gives the two properties and nothing else
-     * happens. A packaged copy gives neither, and then {@code from} is what the
-     * player was asked for once and it was written down.
+     * Les disquettes déjà montées par le lanceur ({@link #use}), ou, à défaut, cherchées et montées
+     * sans fenêtre (outils, vérifications). Un seul montage par exécution.
      */
-    public static GameData fromSystemProperty() {
-        return from(Paths.get(System.getProperty("ab3d.root", "../ab3d-rtg")),
-                    Paths.get(System.getProperty("ab3d.disk", "../adf-extract")));
+    public static synchronized GameData fromSystemProperty() {
+        if (mounted == null) {
+            try {
+                mounted = Disks.find();
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        }
+        return new GameData(mounted, Paths.get(System.getProperty("ab3d.root", "../ab3d-rtg")));
     }
 
-    public static GameData from(Path root, Path disk) {
-        GameData g = new GameData(root);
-        g.disk = disk.toAbsolutePath().normalize();
-        return g;
+    /** Ce que le lanceur a monté, pour toute la suite. */
+    public static synchronized void use(Path volume) {
+        mounted = volume;
     }
 
-    public Path disk() {
-        return disk;
+    /** Les mêmes disquettes, avec un autre arbre des sources (vérifications). */
+    public GameData withRoot(Path otherRoot) {
+        return new GameData(disks, otherRoot);
     }
 
-    /** Level names available from the extracted floppies, e.g. {@code level_a}. */
+    /** La racine des disquettes montées. */
+    public Path disks() {
+        return disks;
+    }
+
+    /** L'arbre des sources publiées, qui peut ne pas exister. */
+    public Path root() {
+        return root;
+    }
+
+    /** Les niveaux de la disquette 2, par exemple {@code level_a}, en minuscules. */
     public java.util.List<String> diskLevels() {
         java.util.List<String> out = new java.util.ArrayList<>();
-        Path dir = disk == null ? null : disk.resolve("disk2/levels");
-        if (dir != null && Files.isDirectory(dir)) {
+        Path dir = disks.resolve("levels");
+        if (Files.isDirectory(dir)) {
             try (var s = Files.list(dir)) {
                 s.filter(Files::isDirectory)
                  .filter(p -> Files.isRegularFile(p.resolve("twolev.bin")))
-                 .map(p -> p.getFileName().toString())
+                 .map(p -> p.getFileName().toString().toLowerCase(java.util.Locale.ROOT))
                  .sorted()
                  .forEach(out::add);
             } catch (IOException ignored) {
-                // an unreadable directory simply means no disk levels
+                // un dossier illisible : pas de niveaux
             }
         }
         return out;
     }
 
-    public Path root() {
-        return root;
-    }
-
     /**
-     * A file under {@code includes/}, i.e. the AmigaOS {@code AB3D1:includes/}
-     * assign -- taken off the floppies when they carry it.
-     *
-     * The assign is one directory on the Amiga, but the port has two places it
-     * could be. Disk one holds most of what the game reads at runtime: every
-     * sprite sheet as its {@code .wad} and {@code .ptr}, the wall textures, the
-     * floor tiles, the title screen. The source tree holds those too, along with
-     * a great deal that never shipped. The floppies are asked first, so a player
-     * who has the disks needs the source tree only for what is genuinely not on
-     * them -- and {@link ab3d.tools.DiskCoverCheck} says what that is.
-     *
-     * Names are matched without regard to case because the Amiga filesystem did
-     * not care and the disks are inconsistent about it: the rockets sheet is
-     * {@code ROCKETS.wad} on disk one and {@code rockets.wad} in the source.
+     * Un fichier de {@code includes/} : celui des disquettes, sinon, pour le développement, celui
+     * de l'arbre des sources.
      */
     public Path include(String name) {
-        if (disk != null) {
-            for (String d : new String[]{"disk1/includes", "disk2/includes"}) {
-                Path hit = lookup(disk.resolve(d), name);
-                if (hit != null) {
-                    return hit;
-                }
-            }
+        Path onDisk = disks.resolve("includes").resolve(name);
+        if (Files.isRegularFile(onDisk)) {
+            return onDisk;
         }
         return root.resolve("includes").resolve(name);
     }
 
     /**
-     * The file at this path, matching each part of it whatever its case.
+     * Les octets d'un fichier de {@code includes/} : pris dans l'exécutable s'il y était compilé,
+     * sinon sur les disquettes, sinon dans l'arbre des sources.
      *
-     * A segment at a time, because the mixed case is inside the walls directory
-     * as much as beside it: {@code walls/BIGDOOR.wad} and
-     * {@code walls/bluemechanic.wad} sit next to each other on disk one. On
-     * Windows the plain resolve already finds them, which is exactly why this
-     * has to be written for the filesystem that does care.
-     */
-    private static Path lookup(Path dir, String name) {
-        Path direct = dir.resolve(name);
-        if (Files.isRegularFile(direct)) {
-            return direct;
-        }
-        Path at = dir;
-        String[] parts = name.split("/");
-        for (int i = 0; i < parts.length; i++) {
-            Path next = at.resolve(parts[i]);
-            boolean last = i == parts.length - 1;
-            if (last ? Files.isRegularFile(next) : Files.isDirectory(next)) {
-                at = next;
-                continue;
-            }
-            at = sameName(at, parts[i], last);
-            if (at == null) {
-                return null;
-            }
-        }
-        return at;
-    }
-
-    /**
-     * The bytes of an {@code includes/} file, wherever this copy keeps them.
-     *
-     * The floppies first, then the source tree, then the six the port carries
-     * itself. Those six are the ones the Amiga executable had {@code INCBIN}'d
-     * rather than put on a disk -- the sine table, the backdrop, the shading and
-     * water tables, the floor palette, the step table -- and no rule reproduces
-     * them, so they are here as bytes. They are small enough to sit in the jar,
-     * which is what lets a packaged copy run with the disks alone.
-     *
-     * @throws IOException when none of the three has it
+     * @throws IOException quand aucun ne l'a
      */
     public byte[] bytes(String name) throws IOException {
         if (ShippedExe.provides(name)) {
-            ShippedExe exe = shippedExe();
-            if (exe != null) {
-                return exe.table(name);
-            }
-            if (!warnedNoExe) {
-                warnedNoExe = true;
-                System.err.println("ATTENTION : abd.pk introuvable ou inconnu sur le disque 1 ; "
-                                   + "les tables compilées dans le jeu viennent des sources, "
-                                   + "dont trois n'ont pas la version livrée (textures des "
-                                   + "objets 3D, teinte de l'eau, couleurs du menu).");
-            }
+            return exe().table(name);
         }
         Path p = include(name);
         if (Files.isRegularFile(p)) {
             return Files.readAllBytes(p);
         }
-        try (var in = GameData.class.getResourceAsStream("/ab3d/includes/" + name)) {
-            if (in != null) {
-                return in.readAllBytes();
-            }
-        }
-        throw new IOException("no '" + name + "' on the disks, under " + root
-                              + ", or in this build");
+        throw new IOException("pas de « " + name + " » sur les disquettes ni dans " + root);
     }
 
     private ShippedExe exe;
-    private boolean exeTried, warnedNoExe;
 
-    /** Disk one's executable, decrunched once, or null without it. */
+    /** L'exécutable de la disquette 1, dépacké une fois. */
     public synchronized ShippedExe shippedExe() {
-        if (!exeTried) {
-            exeTried = true;
-            if (disk != null) {
-                Path p = lookup(disk.resolve("disk1"), "abd.pk");
-                if (p != null) {
-                    try {
-                        exe = ShippedExe.load(p);
-                    } catch (IOException | RuntimeException e) {
-                        exe = null;
-                    }
-                }
+        if (exe == null) {
+            try {
+                exe = ShippedExe.load(Files.readAllBytes(disks.resolve("abd.pk")));
+            } catch (IOException e) {
+                exe = null;
             }
         }
         return exe;
     }
 
-    /**
-     * A model file, from the source tree's {@code newvectobj} or from this build.
-     *
-     * The assembly names these through an Amiga assign, {@code ab3:vectobj/...},
-     * and the directory of that name in the source release holds the editor's own
-     * working copies, which are not what was assembled -- read as a model, the
-     * one for the blue key indicator claims no points and a thousand frames.
-     * {@code newvectobj} holds the ten that do parse, in the order
-     * {@code POLYOBJECTS} names them.
-     */
-    public byte[] vector(String name) throws IOException {
-        Path p = root.resolve("newvectobj").resolve(name);
-        if (Files.isRegularFile(p)) {
-            return Files.readAllBytes(p);
+    private ShippedExe exe() throws IOException {
+        ShippedExe e = shippedExe();
+        if (e == null) {
+            throw new IOException("abd.pk illisible ou d'une autre édition sur la disquette 1");
         }
-        try (var in = GameData.class.getResourceAsStream("/ab3d/vectobj/" + name)) {
-            if (in != null) {
-                return in.readAllBytes();
-            }
-        }
-        throw new IOException("no model '" + name + "' under " + root
-                              + " or in this build");
+        return e;
     }
 
-    /** Whether {@link #bytes} would find it, without reading it. */
+    /** Un modèle 3D ({@code robot.vec}…), tel que l'exécutable le porte. */
+    public byte[] vector(String name) throws IOException {
+        byte[] model = exe().model(name);
+        if (model == null) {
+            throw new IOException("pas de modèle « " + name + " » dans abd.pk");
+        }
+        return model;
+    }
+
+    /** Vrai si {@link #bytes} le trouverait, sans le lire. */
     public boolean has(String name) {
         return (ShippedExe.provides(name) && shippedExe() != null)
-               || Files.isRegularFile(include(name))
-               || GameData.class.getResource("/ab3d/includes/" + name) != null;
+               || Files.isRegularFile(include(name));
     }
 
-    /** The one entry of a directory whose name matches but for its case. */
-    private static Path sameName(Path dir, String name, boolean wantFile) {
-        if (!Files.isDirectory(dir)) {
-            return null;
-        }
-        try (var s = Files.list(dir)) {
-            return s.filter(p -> p.getFileName().toString().equalsIgnoreCase(name))
-                    .filter(p -> wantFile ? Files.isRegularFile(p)
-                                          : Files.isDirectory(p))
-                    .findFirst().orElse(null);
-        } catch (IOException ignored) {
-            return null;        // an unreadable directory is simply not a match
-        }
+    /** Les sons, sur la disquette 2. */
+    public Path sounds() {
+        return disks.resolve("sounds");
     }
 
-    /** The directory holding the shipped game levels. */
+    /** Les niveaux livrés tels que les sources les rangent (développement). */
     public Path gameLevels() {
         return root.resolve("includes/levels/gamelevels");
     }
 
-    /** The directory holding the development levels (jacklev, mikelev, tstlev, ...). */
+    /** Les niveaux de développement des sources (jacklev, mikelev, tstlev…). */
     public Path devLevels() {
         return root.resolve("includes/levels");
     }
 
     /**
-     * Finds the three files making up a level: {@code <name>.bin} (geometry),
-     * {@code <name>.graph.bin} (graphics / doors / lifts / switches) and
-     * {@code <name>.clips} (precomputed clip lists).
+     * Les trois fichiers d'un niveau : {@code twolev.bin} (géométrie), {@code twolev.graph.bin}
+     * (graphismes, portes, ascenseurs, interrupteurs) et {@code twolev.clips} (listes de découpe).
+     * Un niveau du jeu vient de la disquette 2 ; un niveau de développement, de l'arbre des sources.
      */
     public LevelFiles levelFiles(String name) throws IOException {
-        // A shipped level, straight off disk 2
-        if (disk != null) {
-            Path dir = disk.resolve("disk2/levels").resolve(name);
-            Path bin = dir.resolve("twolev.bin");
-            if (Files.isRegularFile(bin)) {
-                return new LevelFiles(bin, dir.resolve("twolev.graph.bin"),
-                        dir.resolve("twolev.clips"));
-            }
+        Path dir = disks.resolve("levels").resolve(name);
+        Path bin = dir.resolve("twolev.bin");
+        if (Files.isRegularFile(bin)) {
+            return new LevelFiles(bin, dir.resolve("twolev.graph.bin"), dir.resolve("twolev.clips"));
         }
-        for (Path dir : new Path[] { gameLevels(), devLevels() }) {
-            Path bin = dir.resolve(name + ".bin");
+        for (Path src : new Path[] { gameLevels(), devLevels() }) {
+            bin = src.resolve(name + ".bin");
             if (Files.isRegularFile(bin)) {
-                Path graph = dir.resolve(name + ".graph.bin");
-                Path clips = dir.resolve(name + ".clips");
+                Path graph = src.resolve(name + ".graph.bin");
+                Path clips = src.resolve(name + ".clips");
                 if (!Files.isRegularFile(clips)) {
-                    // clev ships as "clev.clips.clips"
-                    Path alt = dir.resolve(name + ".clips.clips");
+                    // clev est livré en « clev.clips.clips »
+                    Path alt = src.resolve(name + ".clips.clips");
                     if (Files.isRegularFile(alt)) {
                         clips = alt;
                     }
@@ -277,7 +191,7 @@ public final class GameData {
                 return new LevelFiles(bin, graph, clips);
             }
         }
-        throw new IOException("No level named '" + name + "' under " + root);
+        throw new IOException("pas de niveau « " + name + " » sur la disquette 2 ni dans " + root);
     }
 
     public record LevelFiles(Path bin, Path graph, Path clips) {}

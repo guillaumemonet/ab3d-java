@@ -35,27 +35,37 @@ passe en mourant.
 
 ## Faire tourner
 
-Il faut **les deux disquettes du jeu** (`.adf`), et rien d'autre.
+Il faut **les deux disquettes du jeu d'origine**, et rien d'autre.
 
-Elles portent les seize niveaux, les sons, les seize feuilles de sprites, les
-quatorze textures de murs, les carreaux de sol et l'écran-titre : quarante-cinq
-des soixante-dix fichiers que le moteur ouvre, 501 Ko.
+Le portage est développé et testé sur les images **IPF** des disquettes d'origine non modifiées, le format de
+préservation de la Software Preservation Society ; des images ADF tirées des mêmes disquettes conviennent aussi.
+Les versions modifiées ou crackées ne sont pas prises en charge.
 
-Les vingt-deux autres — table des sinus, fond de ciel, bandeau et ses bordures,
-police du menu, palettes, tables d'ombrage et d'eau, icônes de clés, les trois
-modules de musique — n'ont jamais été sur une disquette : l'exécutable Amiga les
-avait compilés dedans avec `INCBIN`. Ce dépôt les porte donc lui-même, 307 Ko
-dans `src/main/resources/ab3d/includes/`. Deux de plus sont **calculés** plutôt
-que livrés, et deux ne sont nulle part (`uglymonster`, qu'aucun niveau ne place).
+| Disquette | Numéro SPS | Fichier IPF | Édition |
+|---|---|---|---|
+| Disk 1 (volume `ab3d1`, l'exécutable) | SPS 0624 | `AlienBreed3D_Disk1of2.ipf` | 1995, Team17 / Ocean, AGA |
+| Disk 2 (volume `ab3d2`, les niveaux) | SPS 0624 | `AlienBreed3D_Disk2of2.ipf` | 1995, Team17 / Ocean, AGA |
 
-L'arbre des sources publié par Team17 n'est plus nécessaire pour jouer. Il reste
-utile pour les contrôles de conformité, qui comparent le portage à l'assembleur,
-et `gradle tool -Ptool=DiskCoverCheck` refait ce compte lui-même à tout moment.
+Les images peuvent être fournies en `.ipf`, `.adf`, `.adz` ou `.zip` : elles sont reconnues à leur contenu
+(`config_adf.json`), quel que soit leur nom. Au lancement, le lanceur d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+les cherche dans `-Dab3d.adf=<dossier>`, `~/.amiga-ports/ab3d/adf`, `./adf` et `../adf` ; s'il ne les trouve pas,
+il propose de les **importer**. Le portage ne télécharge jamais le jeu.
+
+Rien n'est extrait sur le disque : les deux disquettes sont montées en mémoire et lues comme un dossier. Elles
+portent les seize niveaux, les sons, les feuilles de sprites, les textures des murs, les carreaux du sol et
+l'écran-titre. Le reste — table des sinus, fond de ciel, bandeau et ses bordures, police du menu, palettes,
+tables d'ombrage et d'eau, icônes des clés, jingles, et les dix modèles 3D — n'a jamais été sur une disquette en
+fichier séparé : l'exécutable l'avait compilé en lui. Le portage le relit dans cet exécutable (`abd.pk`,
+compacté en Crunch-Mania, dépacké par le kit) ; où se trouve chaque table est noté dans
+`src/main/resources/ab3d/abd-pk.properties`.
+
+L'arbre des sources publié par Team17 n'est pas nécessaire pour jouer. Il sert aux contrôles de conformité,
+qui comparent le portage à l'assembleur (`-Dab3d.root`, par défaut `../ab3d-rtg`).
 
 Depuis un checkout :
 
 ```
-gradle run -Dab3d.disk=../adf-extract
+./gradlew run                      # disquettes dans ../adf, ~/.amiga-ports/ab3d/adf, ou -Dab3d.adf=<dossier>
 ```
 
 ### Résolution
@@ -82,14 +92,9 @@ gradle jpackage
 ```
 
 produit dans `build/dist/` une application avec sa propre JVM, qui n'exige rien
-d'installé. Au premier lancement elle demande les deux disquettes, les extrait
-elle-même (le lecteur ADF gère OFS et FFS) et retient la réponse dans
-`~/.ab3d-java`. Les lancements suivants démarrent directement.
-
-Deux routes pour les disquettes : indiquer tes propres fichiers `.adf`, ou les
-prendre sur **Dream17**, l'archive de préservation Amiga, qui les sert toutes
-les deux dans un même fichier. Rien n'est téléchargé sans que le choix soit
-fait.
+d'installé. Au premier lancement, le lanceur du kit cherche les deux disquettes
+et propose de les importer ; elles sont rangées dans `~/.amiga-ports/ab3d/adf`
+et les lancements suivants démarrent directement.
 
 `-Ppackage=msi` (ou `deb`, `dmg`) produit un installeur natif à la place, si les
 outils correspondants sont présents.
@@ -367,19 +372,19 @@ Le moteur a été développé à partir du code source d'origine (assembleur 680
 
 ### Fichiers du jeu d'origine
 
-Ce projet nécessite des fichiers du jeu d'origine, les deux images de disquettes Amiga (ADF), pour fonctionner.
+Ce projet nécessite des fichiers du jeu d'origine, les deux disquettes Amiga (images IPF de la SPS, ou ADF tirées des mêmes disquettes), pour fonctionner.
 
 **Les fichiers du jeu d'origine ne sont pas inclus dans ce projet.** Les niveaux, les sons, les sprites et les textures n'y sont pas : il faut posséder une copie d'Alien Breed 3D pour faire tourner ce portage.
 
 Chaque utilisateur doit se procurer et fournir ses propres fichiers de jeu auprès d'une source légalement autorisée. Avant de télécharger ou d'utiliser ce moteur, l'utilisateur doit confirmer qu'il possède une copie du jeu d'origine obtenue légalement.
 
-Seule exception : `src/main/resources/ab3d/includes/` contient 307 Ko de données d'origine de **Team17**, tirées des sources publiées : les tables que l'exécutable Amiga avait compilées dedans (`INCBIN`), et qui ne sont sur aucune disquette. Le portage ne s'en sert plus qu'en secours : il lit ces tables dans l'exécutable de la disquette un (`abd.pk`, voir `data/ShippedExe`), car trois d'entre elles n'existent dans les sources que dans une autre version.
+Les tables que l'exécutable Amiga avait compilées en lui sont lues dans l'exécutable de la disquette du joueur (`abd.pk`) ; le dépôt ne note que leur position (`abd-pk.properties`), sans aucun de leurs octets.
 
 Eloane Studio n'héberge, ne distribue ni ne fournit de copies non autorisées de données de jeu protégées par le droit d'auteur.
 
 ### Droits d'auteur et marques
 
-Les noms, marques, graphismes, musiques et autres éléments propriétaires d'*Alien Breed 3D* restent la propriété de leurs titulaires respectifs (Team17), y compris les tables d'origine incluses dans ce dépôt.
+Les noms, marques, graphismes, musiques et autres éléments propriétaires d'*Alien Breed 3D* restent la propriété de leurs titulaires respectifs (Team17).
 
 Ce projet est une implémentation indépendante et non officielle ; il n'est ni affilié, ni approuvé, ni soutenu par les développeurs ou les éditeurs du jeu d'origine.
 

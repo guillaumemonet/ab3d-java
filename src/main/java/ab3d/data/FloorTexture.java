@@ -46,12 +46,9 @@ public final class FloorTexture {
     }
 
     public static FloorTexture load(GameData game) throws IOException {
-        // Prefer the sheet off the original disk: the copy in the source tree is
-        // a different revision.
-        Path tile = game.disk() == null ? null : game.disk().resolve("disk1/includes/floortile");
-        if (tile == null || !Files.isRegularFile(tile)) {
-            tile = game.include("floortile");
-        }
+        // the sheet off the original disk: the copy in the source tree is a
+        // different revision
+        Path tile = game.include("floortile");
         if (!Files.isRegularFile(tile)) {
             throw new IOException("Missing floortile under " + game.root());
         }

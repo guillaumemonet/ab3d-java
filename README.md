@@ -34,27 +34,36 @@ untouched, so a password cannot be earned by dying.
 
 ## Running it
 
-You need **the game's two disks** (`.adf`), and nothing else.
+You need **the original game's two disks**, and nothing else.
 
-They hold the sixteen levels, the sounds, the sixteen sprite sheets, the
-fourteen wall textures, the floor tiles and the title screen: forty-five of
-the seventy files the engine opens, 501 KB.
+The port is developed and tested against **IPF** images of the original, unmodified disks, the Software
+Preservation Society's preservation format; ADF images taken from the same disks work too. Modified or cracked
+versions are not supported.
 
-The other twenty-two — sine table, sky backdrop, status bar and its borders,
-menu font, palettes, shading and water tables, key icons, the three music
-modules — were never on a disk: the Amiga executable had them compiled in with
-`INCBIN`. This repository therefore carries them itself, 307 KB in
-`src/main/resources/ab3d/includes/`. Two more are **computed** rather than
-shipped, and two are nowhere (`uglymonster`, which no level places).
+| Disk | SPS number | IPF file | Edition |
+|---|---|---|---|
+| Disk 1 (volume `ab3d1`, the executable) | SPS 0624 | `AlienBreed3D_Disk1of2.ipf` | 1995, Team17 / Ocean, AGA |
+| Disk 2 (volume `ab3d2`, the levels) | SPS 0624 | `AlienBreed3D_Disk2of2.ipf` | 1995, Team17 / Ocean, AGA |
 
-The source tree published by Team17 is no longer needed to play. It remains
-useful for the conformance checks, which compare the port with the assembly,
-and `gradle tool -Ptool=DiskCoverCheck` redoes this count itself at any time.
+The images can be given as `.ipf`, `.adf`, `.adz` or `.zip`: they are recognised by their content
+(`config_adf.json`), whatever their name. At start-up the [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+launcher looks for them in `-Dab3d.adf=<folder>`, `~/.amiga-ports/ab3d/adf`, `./adf` and `../adf`; if they are
+not there, it offers to **import** them. The port never downloads the game.
+
+Nothing is extracted to disk: both disks are mounted in memory and read like a folder. They hold the sixteen
+levels, the sounds, the sprite sheets, the wall textures, the floor tiles and the title screen. The rest — sine
+table, sky backdrop, status bar and its borders, menu font, palettes, shading and water tables, key icons,
+jingles, and the ten 3D models — was never on a disk as a separate file: the executable had it compiled in. The
+port reads it back from that executable (`abd.pk`, Crunch-Mania packed, unpacked by the kit); where each table
+lies is written down in `src/main/resources/ab3d/abd-pk.properties`.
+
+The source tree published by Team17 is not needed to play. It serves the conformance checks, which compare the
+port with the assembly (`-Dab3d.root`, `../ab3d-rtg` by default).
 
 From a checkout:
 
 ```
-gradle run -Dab3d.disk=../adf-extract
+./gradlew run                      # disks in ../adf, ~/.amiga-ports/ab3d/adf, or -Dab3d.adf=<folder>
 ```
 
 ### Resolution
@@ -81,13 +90,9 @@ gradle jpackage
 ```
 
 produces in `build/dist/` an application with its own JVM, which requires
-nothing installed. On first launch it asks for the two disks, extracts them
-itself (the ADF reader handles OFS and FFS) and remembers the answer in
-`~/.ab3d-java`. Later launches start straight away.
-
-Two routes for the disks: point to your own `.adf` files, or fetch them from
-**Dream17**, the Amiga preservation archive, which serves both in a single
-file. Nothing is downloaded until the choice is made.
+nothing installed. On first launch the kit's launcher looks for the two disks
+and offers to import them; they are kept in `~/.amiga-ports/ab3d/adf` and later
+launches start straight away.
 
 `-Ppackage=msi` (or `deb`, `dmg`) produces a native installer instead, if the
 matching tools are present.
@@ -353,19 +358,19 @@ The engine has been developed from the original source code (68000 assembly), re
 
 ### Original Game Files
 
-This project requires original game files, the two Amiga ADF disk images, to run.
+This project requires original game files, the two Amiga disks (SPS IPF images, or ADF images taken from the same disks), to run.
 
 **Original game files are not included in this project.** Levels, sounds, sprites and textures are not here: you need to own a copy of Alien Breed 3D to run this port.
 
 Users must obtain and provide their own game files from a legally authorized source. Before downloading or using this engine, users are required to confirm that they possess a legally obtained copy of the original game.
 
-The only exception: `src/main/resources/ab3d/includes/` contains 307 KB of original **Team17** data, taken from the published sources: the tables the Amiga executable had compiled in (`INCBIN`), which are on no disk. The port now only uses them as a fallback: it reads these tables from the executable on disk one (`abd.pk`, see `data/ShippedExe`), because three of them exist in the sources only in another version.
+The tables the Amiga executable had compiled in are read from the executable on the player's own disk (`abd.pk`); the repository only records where they lie (`abd-pk.properties`), none of their bytes.
 
 Eloane Studio does not host, distribute, or provide unauthorized copies of copyrighted game assets.
 
 ### Copyright & Trademarks
 
-All original game names, trademarks, graphics, music, and other proprietary assets of *Alien Breed 3D* remain the property of their respective copyright holders (Team17), including the original tables included in this repository.
+All original game names, trademarks, graphics, music, and other proprietary assets of *Alien Breed 3D* remain the property of their respective copyright holders (Team17).
 
 This project is an independent, unofficial implementation and is not affiliated with, endorsed by, or sponsored by the original game's developers or publishers.
 

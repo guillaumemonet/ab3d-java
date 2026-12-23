@@ -255,14 +255,21 @@ public final class Ab3dGame extends SimpleApplication
     }
 
     public static void main(String[] args) {
-        // Where the game's own files are. A checkout says so on the command
-        // line; a packaged copy asks once and writes the answer down.
-        ab3d.game.Setup.Paths2 where = ab3d.game.Setup.resolve();
-        if (where == null) {
-            return;                       // the player did not say, so nothing to run
+        // Le lanceur d'amiga-port-kit : logo, recherche des deux disquettes
+        // (IPF, ADF ou zip), import si elles manquent ; puis elles sont
+        // montées en mémoire et le jeu ne lit plus que là.
+        try {
+            var config = ab3d.data.Disks.config();
+            var set = fr.eloane.kit.launcher.PortLauncher.launch(config,
+                    fr.eloane.kit.launcher.PortLauncher.Options.defaults()
+                            .withDirs(ab3d.data.Disks.dirs(config)).withExitOnQuit(false));
+            if (set == null || set.isEmpty()) {
+                return;                   // le joueur a quitté sans disquettes
+            }
+            GameData.use(ab3d.data.Disks.mount(set));
+        } catch (java.io.IOException e) {
+            throw new java.io.UncheckedIOException(e);
         }
-        System.setProperty("ab3d.root", where.root().toString());
-        System.setProperty("ab3d.disk", where.disk().toString());
 
         Ab3dGame app = new Ab3dGame();
         if (args.length > 0) {
@@ -314,9 +321,8 @@ public final class Ab3dGame extends SimpleApplication
                 player.collision = frame.collision;
             }
         } catch (Exception e) {
-            throw new RuntimeException("Could not load the original AB3D data. "
-                    + "Point -Dab3d.root at the ab3d-rtg checkout and -Dab3d.disk at "
-                    + "the extracted floppies.", e);
+            throw new RuntimeException("Les données du jeu n'ont pas pu être lues "
+                    + "sur les disquettes.", e);
         }
 
         flyCam.setEnabled(false);
@@ -386,6 +392,24 @@ public final class Ab3dGame extends SimpleApplication
             return;
         }
         int raw = KeyMap.raw(e.getKeyCode());
+        if (raw == RAW_ESC) {
+            // tst.b $45(a5) / st MASTERQUITTING: back to the menu, no jingle,
+            // no password (endnomusic)
+            paused = false;
+            shell.quitLevel();
+            return;
+        }
+        if (raw == RAW_P) {
+            // tst.b $19(a5): the game stops until P again, or fire, is pressed
+            paused = !paused;
+            keys.take(raw);
+            return;
+        }
+        if (paused && raw == controls.key(Controls.Action.FIRE)) {
+            paused = false;                         // btst #7,$bfe001 / bne .waitpress
+            keys.take(raw);
+            return;
+        }
         if (raw == controls.key(Controls.Action.DUCK)) {
             player.toggleDuck();                    // clr.b (a5,d7.w): once only
             keys.take(raw);
@@ -396,8 +420,7 @@ public final class Ab3dGame extends SimpleApplication
         if (raw >= 0x01 && raw <= GunData.GUNVALS.length && useTranscribed) {
             int slot = GunData.GUNVALS[raw - 1];
             if (frame.gunData.has(slot)) {             // tst.b 7(a3,d2.w)
-                frame.gunSelected = slot;
-                frame.gunFrame = 0;
+                frame.gunSelected = slot;      // PLR1_GunFrame is left alone
             }
         }
     }
@@ -526,6 +549,7 @@ public final class Ab3dGame extends SimpleApplication
             if (useTranscribed) {
                 frame = newEngine(game);
                 player.collision = frame.collision;
+                carryStats(shell.carried);
             }
         } catch (Exception e) {
             // not on this disk; the menu keeps naming it, nothing else changes
@@ -564,6 +588,11 @@ public final class Ab3dGame extends SimpleApplication
         }
     }
 
+    /** The Amiga raw codes of Escape and P. */
+    private static final int RAW_ESC = 0x45, RAW_P = 0x19;
+    /** {@code PAUSEOPTS}: the game held until P, or fire, is pressed again. */
+    private boolean paused;
+
     /** {@code hitcol}: set for the frame the player is hurt in. */
     @Override
     public void simpleUpdate(float tpf) {
@@ -581,6 +610,10 @@ public final class Ab3dGame extends SimpleApplication
         // original's main loop cannot outrun the vertical blank, so every frame
         // of its own has at least one, and a door needs the player to have
         // moved in the frame the key is tapped
+        if (paused) {
+            tickTime = 0;                           // the vertical blank owes nothing
+            return;
+        }
         int ticks = update(tpf);
 
         // PLR1_alwayskeys: the operate key counts once per press, not per frame
@@ -601,7 +634,7 @@ public final class Ab3dGame extends SimpleApplication
             if (TELL_DOOR && spaceTapped) {
                 tellDoors();
             }
-            frame.updateDoors(ticks, spaceTapped);
+            frame.updateDoors(ticks, spaceTapped, player.camera.zone);
             frame.updateLifts(ticks, player.camera.zone, spaceTapped);
             int wasEnergy = frame.objectHandler.energy;
             if (passTicks >= PASS_TICKS) {
@@ -621,8 +654,11 @@ public final class Ab3dGame extends SimpleApplication
             // ENDZONES. Losing is tst.w PLR1_energy / ble end, and the two meet
             // at the same place -- only tst.w Energy / bgt wevewon tells them
             // apart once they are there.
-            boolean won = player.camera.zone == endZones.of(shell.maxLevel);
-            if (won || energy <= 0) {
+            boolean atEnd = player.camera.zone == endZones.of(shell.maxLevel);
+            // tst.w Energy / bgt wevewon: reaching the end with no energy left
+            // is still a loss
+            boolean won = atEnd && energy > 0;
+            if (atEnd || energy <= 0) {
                 shell.endLevel(won, playerState());
                 // wevewon and wevelost: each has its own module, and both set
                 // UseAllChannels -- the jingles take all four voices, where the
@@ -634,6 +670,7 @@ public final class Ab3dGame extends SimpleApplication
         if (useTranscribed) {
             double[] e = eye();
             frame.part = Math.min(1, (passTicks + tickTime) / PASS_TICKS);
+            frame.sway(player.xwobble);
             frame.render(player.camera.zone, e[0], e[1], e[2], e[3]);
         } else {
             renderer.render(framebuffer, player.camera);
@@ -714,6 +751,28 @@ public final class Ab3dGame extends SimpleApplication
      * Only the ammunition of the five guns the password carries, which are the
      * ones the table reads at nought, one, two, four and seven.
      */
+    /**
+     * {@code GETSTATS}: energy, the four guns the password names and the
+     * ammunition of five, from the last password, onto the new level. The
+     * other guns keep what {@code DEFAULTGAME} gave them.
+     */
+    private void carryStats(ab3d.game.Password.State got) {
+        if (got == null) {
+            return;                                 // DEFAULTGAME's own state
+        }
+        energy = got.energy();
+        frame.objectHandler.energy = energy;       // move.w d0,PLR1_energy
+        int[] flagged = {1, 2, 4, 7};               // btst #7, #6, #5, #4
+        for (int i = 0; i < flagged.length; i++) {
+            boolean has = (got.gunFlags() >> (3 - i) & 1) != 0;
+            frame.gunData.setByte(flagged[i], GunData.GOT_GUN, has ? 0xff : 0);
+        }
+        int[] slots = {0, 1, 2, 4, 7};
+        for (int i = 0; i < slots.length; i++) {
+            frame.gunData.setWord(slots[i], GunData.AMMO, got.gunAmmo()[i]);
+        }
+    }
+
     private ab3d.game.Password.State playerState() {
         int[] ammo = new int[5];
         int[] slots = {0, 1, 2, 4, 7};
@@ -722,7 +781,9 @@ public final class Ab3dGame extends SimpleApplication
         }
         return new ab3d.game.Password.State(
                 energy, shell.maxLevel,
-                frame.gunData.has(7) ? 1 : 0, ammo);
+                (frame.gunData.has(1) ? 8 : 0) | (frame.gunData.has(2) ? 4 : 0)
+                | (frame.gunData.has(4) ? 2 : 0) | (frame.gunData.has(7) ? 1 : 0),
+                ammo);
     }
 
     private Engine newEngine(GameData game) throws java.io.IOException {
@@ -864,7 +925,7 @@ public final class Ab3dGame extends SimpleApplication
                                running, noise);
             // the move through the walls once a tick: what the original does
             // when its main loop keeps up with the vertical blank
-            player.applyMove();
+            player.applyMove(sine, noise);
         }
         return ticks;
     }

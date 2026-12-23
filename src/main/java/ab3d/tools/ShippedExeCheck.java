@@ -3,50 +3,41 @@ package ab3d.tools;
 import ab3d.data.GameData;
 import ab3d.data.ShippedExe;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Set;
 
 /**
- * Decrunches disk one's {@code abd.pk} and checks that it is laid out the way
- * {@link ShippedExe} assumes: the tables either side of the three it takes from
- * the executable must match the source release byte for byte, so the offsets
- * really are where those tables sit.
+ * Dépacke l'{@code abd.pk} de la disquette 1 et vérifie la disposition notée dans
+ * {@code abd-pk.properties} : chaque table et chaque modèle pris dans l'exécutable doit être
+ * identique au fichier de même nom de l'archive des sources, sauf les trois que le jeu livré porte
+ * dans une autre version. La table de l'eau doit être faite de couleurs sur douze bits.
  *
- * <pre>java -Dab3d.root=../ab3d-rtg -Dab3d.disk=../adf-extract ab3d.tools.ShippedExeCheck</pre>
+ * <pre>java -Dab3d.root=../ab3d-rtg ab3d.tools.ShippedExeCheck</pre>
  */
 public final class ShippedExeCheck {
+
+    /** Les tables dont la version livrée diffère des sources publiées. */
+    private static final Set<String> DIFFER = Set.of("Texturemaps", "brightenfile", "optcop");
 
     public static void main(String[] args) throws Exception {
         GameData game = GameData.fromSystemProperty();
         long t0 = System.nanoTime();
         ShippedExe exe = game.shippedExe();
         if (exe == null) {
-            System.out.println("FAIL: no known abd.pk under " + game.disk());
+            System.out.println("ÉCHEC : abd.pk illisible ou d'une autre édition");
             System.exit(1);
         }
-        System.out.printf("decrunched in %.0f ms%n", (System.nanoTime() - t0) / 1e6);
+        System.out.printf("dépacké en %.0f ms%n", (System.nanoTime() - t0) / 1e6);
         int bad = 0;
-        // neighbours, from the source tree itself
-        bad += same(exe, game, "texturepalscaled", 1, 0x2ddec + 65536, "includes/texturepalscaled");
-        bad += same(exe, game, "waterfile", 1, 0x78412 + 11264 + 8192 * 4, "includes/waterfile");
-        bad += same(exe, game, "darkenedcols", 1, 0x78412 - 8192, "includes/darkenedcols");
-        bad += same(exe, game, "OptFont", 1, 0x4ef56 - 2048, "includes/OptFont");
-        bad += same(exe, game, "blueind.vec", 1, 0x265ce, "newvectobj/blueind.vec");
-        bad += same(exe, game, "robot.vec", 1, 0x22bcc, "newvectobj/robot.vec");
-        // each table taken, against the release's copy (three must differ)
-        java.util.Set<String> differ = java.util.Set.of("Texturemaps", "brightenfile", "optcop");
         for (String name : ShippedExe.names()) {
-            java.nio.file.Path src = game.root().resolve("includes").resolve(name);
-            byte[] rel = java.nio.file.Files.isRegularFile(src)
-                         ? java.nio.file.Files.readAllBytes(src) : null;
-            boolean eq = rel != null && Arrays.equals(rel, exe.table(name));
-            boolean expected = differ.contains(name) ? !eq : eq;
-            System.out.printf("%-17s %s%s%n", name, eq ? "same as release" : "differs from release",
-                              expected ? "" : "   <-- UNEXPECTED");
-            if (!expected) {
-                bad++;
-            }
+            bad += compare(name, exe.table(name), game.root().resolve("includes").resolve(name),
+                           DIFFER.contains(name));
         }
-        // and what is taken: the water table must be twelve-bit colours
+        for (String name : ShippedExe.models()) {
+            bad += compare(name, exe.model(name), game.root().resolve("newvectobj").resolve(name), false);
+        }
         byte[] br = exe.table("brightenfile");
         int notColour = 0;
         for (int i = 0; i < br.length; i += 2) {
@@ -54,22 +45,25 @@ public final class ShippedExeCheck {
                 notColour++;
             }
         }
-        System.out.println("brightentab: " + br.length / 2 + " words, " + notColour
-                           + " not twelve-bit colours");
+        System.out.println("brightenfile : " + br.length / 2 + " mots, " + notColour
+                           + " qui ne sont pas des couleurs sur douze bits");
         if (notColour != 0) {
             bad++;
         }
-        System.out.println(bad == 0 ? "OK" : "FAIL: " + bad);
+        System.out.println(bad == 0 ? "OK" : "ÉCHEC : " + bad);
         System.exit(bad == 0 ? 0 : 1);
     }
 
-    private static int same(ShippedExe exe, GameData game, String what, int hunk, int at,
-                            String sourceFile) throws Exception {
-        byte[] want = java.nio.file.Files.readAllBytes(game.root().resolve(sourceFile));
-        byte[] got = exe.slice(hunk, at, want.length);
-        boolean ok = Arrays.equals(want, got);
-        System.out.printf("%-17s hunk %d +%06x %6d bytes %s%n", what, hunk, at, want.length,
-                          ok ? "identical" : "DIFFERENT");
-        return ok ? 0 : 1;
+    private static int compare(String name, byte[] got, Path source, boolean shouldDiffer)
+            throws Exception {
+        if (!Files.isRegularFile(source)) {
+            System.out.printf("%-17s pas dans l'arbre des sources, non comparé%n", name);
+            return 0;
+        }
+        boolean eq = Arrays.equals(Files.readAllBytes(source), got);
+        boolean expected = shouldDiffer != eq;
+        System.out.printf("%-17s %s%s%n", name, eq ? "identique aux sources" : "différent des sources",
+                          expected ? "" : "   <-- INATTENDU");
+        return expected ? 0 : 1;
     }
 }

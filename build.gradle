@@ -15,6 +15,17 @@ dependencies {
     implementation "org.jmonkeyengine:jme3-core:${jmeVersion}"
     implementation "org.jmonkeyengine:jme3-desktop:${jmeVersion}"
     implementation "org.jmonkeyengine:jme3-lwjgl3:${jmeVersion}"
+
+    // amiga-port-kit (includeBuild) : lanceur, recherche et import des disquettes, lecture
+    // des IPF de la SPS, volume en mémoire
+    implementation 'fr.eloane.kit:kit-launcher-desktop:0.11.0'
+    // dépackers (Crunch-Mania pour l'exécutable abd.pk)
+    implementation 'fr.eloane.kit:kit-amiga:0.11.0'
+}
+
+// config_adf.json (racine du dépôt) : les disquettes attendues, lues par le lanceur du kit
+tasks.named('processResources') {
+    from(file('config_adf.json'))
 }
 
 java {
@@ -25,17 +36,15 @@ java {
 
 application {
     mainClass = 'ab3d.Ab3dGame'
-    // Path to the original ab3d-rtg checkout holding includes/ and newsource/
-    applicationDefaultJvmArgs = ['-Dab3d.root=../ab3d-rtg', '-Dab3d.disk=../adf-extract']
+    // Les disquettes sont trouvées par le lanceur d'amiga-port-kit ; l'arbre des
+    // sources (../ab3d-rtg) ne sert qu'aux vérifications de développement.
 }
 
 tasks.named('run') {
-    // let -Dab3d.root=... / -Dab3d.disk=... on the gradle command line win
-    if (System.getProperty('ab3d.root') != null) {
-        systemProperty 'ab3d.root', System.getProperty('ab3d.root')
-    }
-    if (System.getProperty('ab3d.disk') != null) {
-        systemProperty 'ab3d.disk', System.getProperty('ab3d.disk')
+    workingDir = projectDir
+    // -Dab3d.adf=<dossier> : disquettes ailleurs que dans ../adf ou ~/.amiga-ports/ab3d/adf
+    if (System.getProperty('ab3d.adf') != null) {
+        systemProperty 'ab3d.adf', System.getProperty('ab3d.adf')
     }
     if (System.getProperty('ab3d.res') != null) {
         systemProperty 'ab3d.res', System.getProperty('ab3d.res')
@@ -90,16 +99,6 @@ tasks.register('textures', JavaExec) {
     }
 }
 
-tasks.register('adf', JavaExec) {
-    group = 'ab3d'
-    description = 'List or extract the contents of an Amiga disk image'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'ab3d.tools.AdfTool'
-    if (project.hasProperty('appArgs')) {
-        args project.appArgs.split(' ')
-    }
-}
-
 tasks.register('printCp') {
     doLast { println sourceSets.main.runtimeClasspath.asPath }
 }
@@ -119,7 +118,6 @@ tasks.register('objects', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'ab3d.tools.ObjectTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
-    systemProperty 'ab3d.disk', System.getProperty('ab3d.disk') ?: '../adf-extract'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
@@ -129,7 +127,6 @@ tasks.register('tool', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = "ab3d.tools.${project.findProperty('tool') ?: 'DumpTool'}"
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
-    systemProperty 'ab3d.disk', System.getProperty('ab3d.disk') ?: '../adf-extract'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
@@ -137,9 +134,8 @@ tasks.register('tool', JavaExec) {
 // Packaging
 //
 // jpackage makes a self-contained application with its own Java runtime, so the
-// player needs nothing installed. It carries no game data: the first run asks
-// where the floppies and the source tree are, unpacks the disks once, and
-// remembers the answer.
+// player needs nothing installed. It carries no game data: the kit's launcher
+// finds or imports the player's own floppies at the first run.
 // ---------------------------------------------------------------------------
 
 tasks.register('runtimeJar', Jar) {

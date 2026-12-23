@@ -54,14 +54,14 @@ public final class Samples {
         Path src = game.root().resolve("source/loadfromdisk.s");
         if (Files.isRegularFile(src)) {
             return new Samples(Files.readString(src, StandardCharsets.ISO_8859_1),
-                               game.disk());
+                               game.sounds());
         }
         return new Samples(ab3d.gen.Tables.SAMPLE_NAMES,
-                           ab3d.gen.Tables.SAMPLE_LENGTHS, game.disk());
+                           ab3d.gen.Tables.SAMPLE_LENGTHS, game.sounds());
     }
 
     private Samples(String[] names, int[] lengths, Path disk) throws IOException {
-        Path dir = disk.resolve("disk2/sounds");
+        Path dir = disk;
         for (int i = 0; i < names.length; i++) {
             Path file = dir.resolve(names[i]);
             byte[] data = Files.isRegularFile(file) ? Files.readAllBytes(file)
@@ -71,13 +71,13 @@ public final class Samples {
     }
 
     Samples(String src, Path disk) throws IOException {
-        Map<String, String> files = new LinkedHashMap<>();
-        Path dir = disk.resolve("disk2/sounds");
+        Map<String, Path> files = new LinkedHashMap<>();
+        Path dir = disk;
         if (Files.isDirectory(dir)) {
             try (var s = Files.list(dir)) {
                 s.forEach(p -> files.put(
                         p.getFileName().toString().toLowerCase(),
-                        p.toString()));
+                        p));
             }
         }
 
@@ -106,10 +106,10 @@ public final class Samples {
             String path = paths.get(label);
             String file = path == null ? null
                     : path.substring(path.lastIndexOf('/') + 1).toLowerCase();
-            String on = file == null ? null : files.get(file);
+            Path on = file == null ? null : files.get(file);
             samples.add(new Sample(file == null ? label : file, length,
                                    on == null ? new byte[0]
-                                              : Files.readAllBytes(Path.of(on))));
+                                              : Files.readAllBytes(on)));
         }
     }
 

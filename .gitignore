@@ -7,11 +7,13 @@ build/
 *.iml
 .vscode/
 
-# Les donnees du jeu extraites des disquettes n'ont pas leur place ici : les
-# niveaux, les sons, les sprites et les textures restent chez celui qui possede
-# le jeu. Les motifs sont ancres a la racine -- sans la barre de tete ils
-# attrapaient aussi src/main/resources/ab3d/includes/, qui lui doit etre suivi.
+# Aucune donnee du jeu dans le depot : les disquettes (IPF, ADF, zip) et ce qui en
+# serait extrait restent chez celui qui possede le jeu.
+/adf/
+/extracted/
 /includes/
 /sounds/
 *.adf
+*.adz
+*.ipf
 build/dist/

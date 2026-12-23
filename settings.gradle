@@ -1,1 +1,5 @@
 rootProject.name = 'ab3d-java'
+
+// Bibliothèque commune des portages (ports/amiga-port-kit), compilée avec le jeu :
+// lecture des disquettes (IPF, ADF, zip), lanceur, import.
+includeBuild('../../amiga-port-kit')

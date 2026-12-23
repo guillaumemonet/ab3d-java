@@ -15,9 +15,8 @@ public final class FloorProbe {
         File dir = new File("build/floorprobe");
         dir.mkdirs();
 
-        byte[] repo = Files.readAllBytes(game.include("floortile"));
-        byte[] disk = Files.readAllBytes(
-                game.disk().resolve("disk1/includes/floortile"));
+        byte[] repo = Files.readAllBytes(game.root().resolve("includes/floortile"));
+        byte[] disk = Files.readAllBytes(game.include("floortile"));
 
         for (var src : new Object[][] { { "repo", repo }, { "disk", disk } }) {
             String tag = (String) src[0];
