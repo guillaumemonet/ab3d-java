@@ -1,15 +1,10 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The option screens, read out of source/CONTROLLOOP.s.
@@ -53,23 +48,50 @@ public final class MenuData {
         return byName.get(name);
     }
 
-    public static MenuData load(GameData game) {
-        Path src = game.root().resolve("source/CONTROLLOOP.s");
-        if (Files.isRegularFile(src)) {
-            try {
-                return new MenuData(
-                        Files.readString(src, StandardCharsets.ISO_8859_1));
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved screens
+    /** Les écrans, dans l'ordre de la table des menus ; les noms sont ceux qu'emploie le menu. */
+    public static final String[] NAMES = {
+        "ONEPLAYERMENU_TXT", "INSTRUCTIONS_TXT", "CREDITMENU_TXT", "ASKFORDISK_TXT",
+        "MASTERPLAYERMENU_TXT", "SLAVEPLAYERMENU_TXT", "CONTROL_TXT", "PROTMENU_TXT",
+    };
+
+    public static MenuData load(GameData game) throws IOException {
+        return fromExe(game.exe());
+    }
+
+    /**
+     * Dans l'exécutable : deux pointeurs par écran, vers son texte (trente-deux lignes de quarante
+     * caractères, à la suite) et vers ses choix (quatre mots chacun, gauche, haut, largeur et un
+     * drapeau, jusqu'à un mot de -1).
+     *
+     * Un texte n'a que trente et une lignes : la trente-deuxième lue en place serait le début de ce
+     * qui suit, que personne n'a choisi. Une ligne qui contient autre chose que des caractères
+     * imprimables est donc laissée en blanc.
+     */
+    public static MenuData fromExe(ShippedExe x) {
+        ShippedExe.Span table = ShippedExe.struct("MENUDATA");
+        String[][] text = new String[NAMES.length][ROWS];
+        int[][] options = new int[NAMES.length][];
+        for (int i = 0; i < NAMES.length; i++) {
+            ShippedExe.Span t = x.pointer(table.hunk(), table.at() + 8 * i);
+            for (int r = 0; r < ROWS; r++) {
+                String row = x.text(t.hunk(), t.at() + r * COLUMNS, COLUMNS);
+                text[i][r] = row.chars().allMatch(c -> c >= 0x20 && c < 0x7f)
+                        ? row : " ".repeat(COLUMNS);
             }
+            ShippedExe.Span o = x.pointer(table.hunk(), table.at() + 8 * i + 4);
+            List<Integer> flat = new ArrayList<>();
+            for (int p = o.at(); x.s16(o.hunk(), p) >= 0; p += 8) {
+                flat.add(x.s16(o.hunk(), p));
+                flat.add(x.s16(o.hunk(), p + 2));
+                flat.add(x.s16(o.hunk(), p + 4));
+            }
+            options[i] = flat.stream().mapToInt(Integer::intValue).toArray();
         }
-        return new MenuData(ab3d.gen.Tables.MENU_NAMES,
-                            ab3d.gen.Tables.MENU_TEXT,
-                            ab3d.gen.Tables.MENU_OPTIONS);
+        return new MenuData(NAMES, text, options);
     }
 
     /** Puts back what the parser found: a name, its rows, and its choices. */
-    private MenuData(String[] names, String[][] text, int[][] options) {
+    MenuData(String[] names, String[][] text, int[][] options) {
         for (int i = 0; i < names.length; i++) {
             char[][] rows = new char[ROWS][];
             for (int r = 0; r < ROWS; r++) {
@@ -86,134 +108,4 @@ public final class MenuData {
         }
     }
 
-    MenuData(String src) {
-        String[] lines = src.split("\r?\n");
-        Map<String, char[][]> texts = new LinkedHashMap<>();
-        Map<String, List<Option>> opts = new LinkedHashMap<>();
-
-        for (int i = 0; i < lines.length; i++) {
-            String label = labelOn(lines[i]);
-            if (label == null) {
-                continue;
-            }
-            if (label.endsWith("_TXT")) {
-                texts.put(label, readText(lines, i + 1));
-            } else if (label.endsWith("_OPTS")) {
-                opts.put(label, readOptions(lines, i + 1));
-            }
-        }
-
-        for (String[] pair : order(lines)) {
-            char[][] text = texts.get(pair[0]);
-            List<Option> o = opts.get(pair[1]);
-            if (text == null) {
-                continue;
-            }
-            Screen s = new Screen(pair[0], text, o == null ? List.of() : o);
-            screens.add(s);
-            byName.put(pair[0], s);
-        }
-    }
-
-    /** A label at the start of a line, with or without its colon. */
-    private static String labelOn(String line) {
-        Matcher m = Pattern.compile("^([A-Za-z_][A-Za-z0-9_]*):?\\s*$").matcher(line);
-        if (m.matches()) {
-            return m.group(1);
-        }
-        m = Pattern.compile("^([A-Za-z_][A-Za-z0-9_]*):").matcher(line);
-        return m.find() ? m.group(1) : null;
-    }
-
-    /**
-     * Thirty-two rows of forty characters.
-     *
-     * Labels sit in the middle of the block -- {@code CURRENTLEVELLINE} and
-     * {@code PASSWORDLINE} both do -- so the rows are counted rather than the
-     * lines of source, and anything that is not a {@code dc.b} string is stepped
-     * over.
-     *
-     * Any row the block does not give is left blank. One block is a line short:
-     * the last screen stops at thirty-one, and the
-     * thirty-second row on the Amiga would draw whatever bytes followed the
-     * block, which is nothing anyone chose. Spaces are the harmless reading of
-     * that, and leaving the row as the zeros a fresh array holds is not -- they
-     * are not a character the font has.
-     */
-    private static char[][] readText(String[] lines, int from) {
-        char[][] out = new char[ROWS][COLUMNS];
-        for (char[] line : out) {
-            java.util.Arrays.fill(line, ' ');
-        }
-        Pattern p = Pattern.compile("dc\\.b\\s+'(.*)'\\s*(;.*)?$");
-        int row = 0;
-        for (int i = from; i < lines.length && row < ROWS; i++) {
-            Matcher m = p.matcher(lines[i]);
-            if (!m.find()) {
-                if (lines[i].contains("dc.w") || lines[i].contains("dc.l")) {
-                    break;
-                }
-                continue;
-            }
-            String s = m.group(1);
-            for (int c = 0; c < COLUMNS; c++) {
-                out[row][c] = c < s.length() ? s.charAt(c) : ' ';
-            }
-            row++;
-        }
-        return out;
-    }
-
-    /** {@code dc.w left,top,width,...} lines, up to the {@code dc.w -1}. */
-    private static List<Option> readOptions(String[] lines, int from) {
-        List<Option> out = new ArrayList<>();
-        Pattern p = Pattern.compile("dc\\.w\\s+(-?\\d+)\\s*,?\\s*(-?\\d+)?\\s*,?\\s*(-?\\d+)?");
-        for (int i = from; i < lines.length; i++) {
-            Matcher m = p.matcher(lines[i]);
-            if (!m.find()) {
-                if (labelOn(lines[i]) != null) {
-                    break;
-                }
-                continue;
-            }
-            int left = Integer.parseInt(m.group(1));
-            if (left < 0) {
-                break;                              // dc.w -1
-            }
-            if (m.group(2) == null || m.group(3) == null) {
-                break;
-            }
-            out.add(new Option(left, Integer.parseInt(m.group(2)),
-                               Integer.parseInt(m.group(3))));
-        }
-        return out;
-    }
-
-    /** {@code MENUDATA}: pairs of text and option labels, commented ones skipped. */
-    private static List<String[]> order(String[] lines) {
-        List<String[]> out = new ArrayList<>();
-        Pattern p = Pattern.compile("^\\s*dc\\.l\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*$");
-        List<String> flat = new ArrayList<>();
-        boolean in = false;
-        for (String line : lines) {
-            if (line.startsWith("MENUDATA")) {
-                in = true;
-                continue;
-            }
-            if (!in) {
-                continue;
-            }
-            if (labelOn(line) != null) {
-                break;
-            }
-            Matcher m = p.matcher(line);
-            if (m.find()) {
-                flat.add(m.group(1));
-            }
-        }
-        for (int i = 0; i + 1 < flat.size(); i += 2) {
-            out.add(new String[]{flat.get(i), flat.get(i + 1)});
-        }
-        return out;
-    }
 }

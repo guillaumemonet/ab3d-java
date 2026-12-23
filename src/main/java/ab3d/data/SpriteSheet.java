@@ -71,7 +71,7 @@ public final class SpriteSheet {
         Path wad = game.include(name + ".wad");
         Path ptr = game.include(name + ".ptr");
         if (!Files.isRegularFile(wad) || !Files.isRegularFile(ptr)) {
-            throw new IOException("No sprite sheet '" + name + "' under " + game.root());
+            throw new IOException("pas de planche « " + name + " » sur les disquettes");
         }
         return new SpriteSheet(name,
                 SbDepacker.unpack(Files.readAllBytes(wad)),
@@ -80,25 +80,16 @@ public final class SpriteSheet {
     }
 
     /**
-     * The sheet's fifteen shades, from its file or from its top row.
+     * Les quinze rangées de couleurs de la planche, lues dans l'exécutable.
      *
-     * The floppies carry every sheet's {@code .wad} and {@code .ptr} but none of
-     * the {@code .pal}s, so a player with the disks and no source tree would
-     * have the sprites and not their colours. All that is really missing is the
-     * thirty-two colours at the top of each file: the fourteen shades below
-     * follow a rule, which {@link Shading} has. The top rows are small enough to
-     * be written down, and are.
+     * Les disquettes portent les {@code .wad} et {@code .ptr} de chaque planche mais aucun
+     * {@code .pal} : les palettes sont incluses dans l'exécutable, à l'adresse que la table des
+     * objets donne pour chaque emplacement.
      */
     private static byte[] palette(GameData game, String name) throws IOException {
-        Path pal = paletteFile(game, name);
-        if (Files.isRegularFile(pal)) {
-            return SbDepacker.unpack(Files.readAllBytes(pal));
-        }
         for (int i = 0; i < SpriteBank.PALETTES.length; i++) {
-            if (SpriteBank.PALETTES[i].equals(name)
-                    && i < ab3d.gen.Tables.SPRITE_PALETTE.length
-                    && ab3d.gen.Tables.SPRITE_PALETTE[i].length > 0) {
-                return Shading.ramp(ab3d.gen.Tables.SPRITE_PALETTE[i]);
+            if (SpriteBank.PALETTES[i].equals(name)) {
+                return SpriteBank.palette(game.exe(), i);
             }
         }
         return null;

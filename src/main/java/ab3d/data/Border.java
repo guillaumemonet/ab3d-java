@@ -1,7 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * The left and right screen borders, from includes/newleftbord and newrightbord.

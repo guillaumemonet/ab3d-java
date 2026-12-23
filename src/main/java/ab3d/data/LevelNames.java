@@ -1,13 +1,8 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * {@code LEVEL_OPTS}: the sixteen level lines, from source/CONTROLLOOP.s.
@@ -26,31 +21,25 @@ public final class LevelNames {
 
     private final List<String> rows = new ArrayList<>();
 
-    public static LevelNames load(GameData game) {
-        Path src = game.root().resolve("source/CONTROLLOOP.s");
-        if (Files.isRegularFile(src)) {
-            try {
-                return new LevelNames(
-                        Files.readString(src, StandardCharsets.ISO_8859_1));
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved lines
-            }
-        }
-        LevelNames saved = new LevelNames("");
-        saved.rows.addAll(List.of(ab3d.gen.Tables.LEVEL_NAMES));
-        return saved;
+    /** La largeur d'une ligne du menu. */
+    public static final int WIDTH = 40;
+
+    public static LevelNames load(GameData game) throws IOException {
+        return fromExe(game.exe());
     }
 
-    LevelNames(String src) {
-        Matcher block = Pattern.compile("LEVEL_OPTS:(.*?)\\n\\s*\\n",
-                                        Pattern.DOTALL).matcher(src);
-        if (!block.find()) {
-            return;
+    /** Seize lignes de quarante caractères, lues dans l'exécutable. */
+    public static LevelNames fromExe(ShippedExe x) {
+        ShippedExe.Span at = ShippedExe.struct("LEVEL_OPTS");
+        List<String> rows = new ArrayList<>();
+        for (int i = 0; i < COUNT; i++) {
+            rows.add(x.text(at.hunk(), at.at() + i * WIDTH, WIDTH));
         }
-        Matcher row = Pattern.compile("dc\\.b\\s+'(.*)'").matcher(block.group(1));
-        while (row.find() && rows.size() < COUNT) {
-            rows.add(row.group(1));
-        }
+        return new LevelNames(rows);
+    }
+
+    LevelNames(List<String> rows) {
+        this.rows.addAll(rows);
     }
 
     /** The line for a level, counting from nought as {@code MAXLEVEL} does. */

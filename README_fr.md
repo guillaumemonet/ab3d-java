@@ -59,8 +59,9 @@ fichier séparé : l'exécutable l'avait compilé en lui. Le portage le relit da
 compacté en Crunch-Mania, dépacké par le kit) ; où se trouve chaque table est noté dans
 `src/main/resources/ab3d/abd-pk.properties`.
 
-L'arbre des sources publié par Team17 n'est pas nécessaire pour jouer. Il sert aux contrôles de conformité,
-qui comparent le portage à l'assembleur (`-Dab3d.root`, par défaut `../ab3d-rtg`).
+L'arbre des sources publié par Team17 n'est pas nécessaire pour jouer, et le jeu ne le lit jamais. Il ne sert
+qu'aux contrôles de conformité, qui comparent le portage à l'assembleur ; les tâches d'outils le désignent par
+`-Dab3d.root` (par défaut `../ab3d-rtg`).
 
 Depuis un checkout :
 
@@ -163,36 +164,37 @@ contrôle de l'image et du jeu : deux versions qui donnent le même fichier
 dessinent et jouent pareil. C'est le contrôle à passer avant et après toute
 réécriture.
 
-Les tables ne sont pas recopiées à la main : elles sont **parsées depuis
-l'assembleur**. Les animations d'armes, la table des collisions, les
-enregistrements d'armes, les écrans de menu, les noms des échantillons, les
-touches par défaut — tout vient de `source/`. Deux entrées de la table des sons
-sont commentées ; une recopie à la main aurait décalé d'un cran tout ce qui suit
-la dixième.
+Les tables ne sont pas recopiées à la main, et aucune n'est gardée dans le
+dépôt : elles sont **lues dans l'exécutable livré**. Fiches et animations des
+armes, table des collisions, animations des tirs, écrans du menu, noms des
+niveaux, noms des sons, touches par défaut et noms des touches, salles de fin,
+tables d'images et palettes des sprites — chacune est à une place notée dans
+`abd-pk.properties`, et les pointeurs qui les relient sont suivis grâce à la
+table de relocation de l'exécutable lui-même.
 
-Ce que ces parseurs trouvent est ensuite **écrit une fois pour toutes** dans
-`ab3d/gen/Tables.java` par `gradle tool -Ptool=TableGen`. Les parseurs restent ce
-qui décide ; le fichier généré n'est que leur réponse, gardée, pour que l'arbre
-des sources ne soit plus nécessaire à ça. `TableCheck` charge chaque table des
-deux façons et compare, ce qui est la seule chose qui rend l'opération sûre.
+`TableCheck` relit chacune dans l'assembleur (`AsmTables`, un outil de
+développement) et compare. Elles concordent, à deux exceptions connues où le jeu
+livré n'est pas ce que les sources publiées assemblent : l'écran des crédits a
+une ligne de plus, et la palette du monstre absent du jeu diffère. Le portage
+suit le jeu livré.
 
-Trois choses de plus sont **calculées au lieu d'être lues**, et chacune a son
+Deux choses de plus sont **calculées au lieu d'être lues**, et chacune a son
 contrôle qui la tient à l'octet près contre le fichier d'origine :
 
 | ce qui n'est plus livré | la règle | le contrôle |
 | --- | --- | --- |
 | `xtocopx` (192 o) | `(colonne + colonne/32) × 4` — la copper list saute une paire `$106` toutes les 32 couleurs | `BuiltTableCheck` |
 | `iterfile` (2 Ko) | la plus petite puissance de deux ≥ n, et son masque | `BuiltTableCheck` |
-| les quatorze nuances de chaque `.pal` (13 Ko) | `v × (15 − nuance) / 15`, la dernière nuance au noir | `ShadeCheck` |
 
-La règle d'ombrage n'a pas été devinée : les quatorze palettes de l'arbre
-donnent 6 720 échantillons de « cette composante à cette nuance devient celle-là »
-et **aucun ne contredit un autre**. Seules les trente-deux couleurs du haut de
-chaque palette sont gardées.
+`ShadeCheck` garde aussi la règle que suivent les quatorze rangées sombres des
+palettes de sprites (`v × (15 − nuance) / 15`, la dernière au noir) : 6 720
+échantillons et **aucun ne contredit un autre**. Le jeu n'en a plus besoin — les
+palettes sont lues entières dans l'exécutable — mais elle dit comment elles ont
+été faites.
 
 ## Les contrôles de conformité
 
-`src/main/java/ab3d/tools/` contient une cinquantaine de programmes qui vérifient
+`src/tools/java/ab3d/tools/` (un jeu de sources à part, non livré avec le jeu) contient une cinquantaine de programmes qui vérifient
 le portage contre la source, sans ouvrir de fenêtre :
 
 ```

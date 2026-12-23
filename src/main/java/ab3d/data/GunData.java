@@ -1,13 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * {@code PLR1_GunData}, from source/jg.s: eight guns of thirty-two bytes.
@@ -70,108 +63,23 @@ public final class GunData {
 
     private final byte[] data = new byte[GUNS * RECORD];
 
-    public static GunData load(GameData game) {
-        Path src = game.root().resolve("source/jg.s");
-        if (Files.isRegularFile(src)) {
-            try {
-                return new GunData(Files.readString(src,
-                                                    StandardCharsets.ISO_8859_1));
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved table
-            }
-        }
-        return new GunData(ab3d.gen.Tables.GUN_DATA);
+    public static GunData load(GameData game) throws IOException {
+        return fromExe(game.exe());
     }
 
-    private GunData(int[] saved) {
+    /** Les huit fiches du joueur 1, telles qu'assemblées, lues dans l'exécutable. */
+    public static GunData fromExe(ShippedExe x) {
+        ShippedExe.Span at = ShippedExe.struct("PLR1_GunData");
+        int[] d = new int[GUNS * RECORD];
+        for (int i = 0; i < d.length; i++) {
+            d[i] = x.u8(at.hunk(), at.at() + i);
+        }
+        return new GunData(d);
+    }
+
+    GunData(int[] saved) {
         for (int i = 0; i < data.length && i < saved.length; i++) {
             data[i] = (byte) saved[i];
-        }
-    }
-
-    GunData(String src) {
-        int at = src.indexOf("PLR1_GunData:");
-        int end = src.indexOf("PLR2_GunData:");
-        if (at < 0 || end < 0) {
-            return;
-        }
-        int put = 0;
-        for (String line : src.substring(at, end).split("\r?\n")) {
-            int semi = line.indexOf(';');
-            if (semi >= 0) {
-                line = line.substring(0, semi);
-            }
-            Matcher m = Pattern.compile("\\b(dc|ds)\\.([bwl])\\s+(.*)").matcher(line);
-            if (!m.find()) {
-                continue;
-            }
-            int width = switch (m.group(2)) {
-                case "b" -> 1;
-                case "l" -> 4;
-                default -> 2;
-            };
-            if (width > 1 && (put & 1) != 0) {
-                // the 68000 wants a word on an even address, so the assembler
-                // pads here -- and two of the eight records have an odd number
-                // of bytes before their first dc.w, which without this shifts
-                // every field after them
-                put++;
-            }
-            for (int v : values(m.group(3))) {
-                if (m.group(1).equals("ds")) {
-                    put += v * width;               // ds reserves, it does not fill
-                    continue;
-                }
-                for (int b = width - 1; b >= 0; b--) {
-                    if (put < data.length) {
-                        data[put++] = (byte) (v >> (b * 8));
-                    } else {
-                        put++;
-                    }
-                }
-            }
-        }
-    }
-
-    /** A comma-separated list, each term possibly a small product. */
-    private static List<Integer> values(String s) {
-        List<Integer> out = new ArrayList<>();
-        for (String term : s.split(",")) {
-            term = term.trim();
-            if (term.isEmpty()) {
-                continue;
-            }
-            int total = 1;
-            boolean ok = true;
-            for (String factor : term.split("\\*")) {
-                Integer v = number(factor.trim());
-                if (v == null) {
-                    ok = false;
-                    break;
-                }
-                total *= v;
-            }
-            if (ok) {
-                out.add(total);
-            }
-        }
-        return out;
-    }
-
-    private static Integer number(String s) {
-        try {
-            if (s.startsWith("$")) {
-                return (int) Long.parseLong(s.substring(1), 16);
-            }
-            if (s.startsWith("-$")) {
-                return -(int) Long.parseLong(s.substring(2), 16);
-            }
-            if (s.startsWith("%")) {
-                return Integer.parseInt(s.substring(1), 2);
-            }
-            return Integer.parseInt(s);
-        } catch (NumberFormatException e) {
-            return null;
         }
     }
 

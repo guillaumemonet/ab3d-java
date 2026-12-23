@@ -7,7 +7,7 @@ package ab3d.data;
  * backdrop, the palettes, the shading tables, the sine table -- and data has to
  * come from somewhere. These two are not. Each is a short table with a rule
  * behind it, and the rule reproduces the file byte for byte, which
- * {@link ab3d.tools.BuiltTableCheck} is there to keep true. Since it does, there
+ * {@code BuiltTableCheck} is there to keep true. Since it does, there
  * is no reason for this port to carry the bytes.
  *
  * Nothing here is an approximation. A table that only nearly matched would be a

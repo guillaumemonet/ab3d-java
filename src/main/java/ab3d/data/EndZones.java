@@ -1,12 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -36,43 +30,22 @@ public final class EndZones {
      * disagree; reading the source is kept because it is what the checks compare
      * against, and because a changed source should still win.
      */
-    public static EndZones load(GameData game) {
-        Path src = game.root().resolve("source/jg.s");
-        if (Files.isRegularFile(src)) {
-            try {
-                return new EndZones(Files.readString(src,
-                                                     StandardCharsets.ISO_8859_1));
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved table
-            }
-        }
-        return new EndZones(ab3d.gen.Tables.END_ZONES);
+    public static EndZones load(GameData game) throws IOException {
+        return fromExe(game.exe());
     }
 
-    private EndZones(int[] saved) {
-        zones = saved.clone();
-    }
-
-    EndZones(String src) {
-        int at = src.indexOf("ENDZONES:");
-        List<Integer> out = new ArrayList<>();
-        if (at >= 0) {
-            for (String line : src.substring(at).split("\r?\n")) {
-                Matcher m = ROW.matcher(line);
-                if (m.find()) {
-                    out.add(Integer.parseInt(m.group(1)));
-                    continue;
-                }
-                if (!line.isBlank() && !line.trim().startsWith(";")
-                        && !line.startsWith("ENDZONES")) {
-                    break;
-                }
-            }
-        }
-        zones = new int[out.size()];
+    /** Seize mots, un par niveau, lus dans l'exécutable. */
+    public static EndZones fromExe(ShippedExe x) {
+        ShippedExe.Span at = ShippedExe.struct("ENDZONES");
+        int[] zones = new int[LevelNames.COUNT];
         for (int i = 0; i < zones.length; i++) {
-            zones[i] = out.get(i);
+            zones[i] = x.s16(at.hunk(), at.at() + 2 * i);
         }
+        return new EndZones(zones);
+    }
+
+    EndZones(int[] saved) {
+        zones = saved.clone();
     }
 
     /** Which room ends the level, counting from nought as {@code MAXLEVEL} does. */

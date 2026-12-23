@@ -1,13 +1,8 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * What a shot looks like in flight and what it looks like bursting, from the
@@ -43,24 +38,49 @@ public final class BulletAnims {
     private final int[] burstSize = new int[SLOTS];
     private final int[] force = new int[SLOTS];
 
-    public static BulletAnims load(GameData game) {
-        Path src = game.root().resolve("source/anims");
-        if (Files.isRegularFile(src)) {
-            try {
-                return fromSource(game);
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved table
-            }
+    public static BulletAnims load(GameData game) throws IOException {
+        return fromExe(game.exe());
+    }
+
+    /**
+     * Dans l'exécutable : deux mots de taille par tir, un mot de force, et deux pointeurs par tir,
+     * vers la liste du vol et celle de l'éclatement (nul : pas de liste). Une étape fait huit
+     * octets -- la taille (non signée), l'emplacement graphique, l'image, la hauteur à ajouter --
+     * et une liste se termine sur une taille de -1.
+     */
+    public static BulletAnims fromExe(ShippedExe x) {
+        ShippedExe.Span sizes = ShippedExe.struct("BulletSizes");
+        ShippedExe.Span forces = ShippedExe.struct("ExplosiveForce");
+        ShippedExe.Span types = ShippedExe.struct("BulletTypes");
+        int[] flying = new int[SLOTS], bursts = new int[SLOTS], force = new int[SLOTS];
+        int[][] flightSteps = new int[SLOTS][], burstSteps = new int[SLOTS][];
+        for (int i = 0; i < SLOTS; i++) {
+            flying[i] = x.s16(sizes.hunk(), sizes.at() + 4 * i) & 0xffff;
+            bursts[i] = x.s16(sizes.hunk(), sizes.at() + 4 * i + 2) & 0xffff;
+            force[i] = x.s16(forces.hunk(), forces.at() + 2 * i);
+            flightSteps[i] = list(x, x.pointer(types.hunk(), types.at() + 8 * i));
+            burstSteps[i] = list(x, x.pointer(types.hunk(), types.at() + 8 * i + 4));
         }
-        return new BulletAnims(ab3d.gen.Tables.BULLET_FLYING_SIZE,
-                               ab3d.gen.Tables.BULLET_BURST_SIZE,
-                               ab3d.gen.Tables.BULLET_FORCE,
-                               ab3d.gen.Tables.BULLET_FLIGHT,
-                               ab3d.gen.Tables.BULLET_BURST);
+        return new BulletAnims(flying, bursts, force, flightSteps, burstSteps);
+    }
+
+    /** Une liste d'étapes, quatre nombres par étape, jusqu'à la taille -1. */
+    private static int[] list(ShippedExe x, ShippedExe.Span at) {
+        if (at == null) {
+            return new int[0];
+        }
+        List<Integer> flat = new ArrayList<>();
+        for (int p = at.at(); x.s16(at.hunk(), p) != -1; p += 8) {
+            flat.add(x.s16(at.hunk(), p) & 0xffff);
+            flat.add(x.s16(at.hunk(), p + 2));
+            flat.add(x.s16(at.hunk(), p + 4));
+            flat.add(x.s16(at.hunk(), p + 6));
+        }
+        return flat.stream().mapToInt(Integer::intValue).toArray();
     }
 
     /** Rebuilds what the parser found, four numbers to a step. */
-    private BulletAnims(int[] flying, int[] bursts, int[] forces,
+    BulletAnims(int[] flying, int[] bursts, int[] forces,
                         int[][] flightSteps, int[][] burstSteps) {
         System.arraycopy(flying, 0, flyingSize, 0, SLOTS);
         System.arraycopy(bursts, 0, burstSize, 0, SLOTS);
@@ -78,200 +98,6 @@ public final class BulletAnims {
                               flat[i * 4 + 2], flat[i * 4 + 3]);
         }
         return out;
-    }
-
-    private static BulletAnims fromSource(GameData game) throws IOException {
-        return new BulletAnims(Files.readString(
-                game.root().resolve("source/anims"), StandardCharsets.ISO_8859_1));
-    }
-
-    BulletAnims(String src) {
-        List<int[]> sizes = words(src, "BulletSizes:", SLOTS * 2);
-        for (int i = 0; i < SLOTS; i++) {
-            flyingSize[i] = at(sizes, i * 2);
-            burstSize[i] = at(sizes, i * 2 + 1);
-        }
-        List<int[]> forces = words(src, "ExplosiveForce:", SLOTS);
-        for (int i = 0; i < SLOTS; i++) {
-            force[i] = at(forces, i);
-        }
-
-        String[] names = longs(src, "BulletTypes:", SLOTS * 2);
-        for (int i = 0; i < SLOTS; i++) {
-            flight[i] = steps(src, i * 2 < names.length ? names[i * 2] : null);
-            burst[i] = steps(src, i * 2 + 1 < names.length ? names[i * 2 + 1] : null);
-        }
-    }
-
-    private static int at(List<int[]> flat, int i) {
-        return i < flat.size() ? flat.get(i)[0] : 0;
-    }
-
-    /** A run of {@code dc.w} values from a label, flattened. */
-    private static List<int[]> words(String src, String label, int want) {
-        List<int[]> out = new ArrayList<>();
-        int start = src.indexOf(label);
-        if (start < 0) {
-            return out;
-        }
-        for (String line : src.substring(start).split("\r?\n")) {
-            if (out.size() >= want) {
-                break;
-            }
-            Matcher m = Pattern.compile("dc\\.w\\s+([-\\$0-9a-fA-F,\\s]+)")
-                               .matcher(line);
-            if (!m.find()) {
-                if (!line.isBlank() && !line.trim().startsWith(";")
-                        && !line.startsWith(label)) {
-                    break;
-                }
-                continue;
-            }
-            for (String t : m.group(1).split(",")) {
-                t = t.trim();
-                if (t.isEmpty()) {
-                    continue;
-                }
-                out.add(new int[]{value(t)});
-            }
-        }
-        return out;
-    }
-
-    /** The label names in a run of {@code dc.l a,b}. */
-    private static String[] longs(String src, String label, int want) {
-        List<String> out = new ArrayList<>();
-        int start = src.indexOf(label);
-        if (start < 0) {
-            return new String[0];
-        }
-        for (String line : src.substring(start).split("\r?\n")) {
-            if (out.size() >= want) {
-                break;
-            }
-            Matcher m = Pattern.compile("dc\\.l\\s+([A-Za-z0-9_,\\s]+)")
-                               .matcher(line);
-            if (!m.find()) {
-                if (!line.isBlank() && !line.trim().startsWith(";")
-                        && !line.startsWith(label)) {
-                    break;
-                }
-                continue;
-            }
-            for (String t : m.group(1).split(",")) {
-                t = t.trim();
-                if (!t.isEmpty()) {
-                    out.add(t);
-                }
-            }
-        }
-        return out.toArray(new String[0]);
-    }
-
-    /**
-     * One animation list: eight bytes a step, ending on a first word of -1.
-     *
-     * A step's size is written either as one word or as two bytes, and the slot
-     * and frame as a pair of words. Reading the values in order and taking them
-     * four at a time handles both, because {@code dc.b 25,25} and
-     * {@code dc.w 25*256+25} put the same sixteen bits in the same place.
-     */
-    private static Step[] steps(String src, String name) {
-        if (name == null || name.equals("0")) {
-            return new Step[0];
-        }
-        int start = src.indexOf("\n" + name);
-        if (start < 0) {
-            return new Step[0];
-        }
-
-        // The assembler variables in scope. Some lists grow their own size step
-        // by step -- RockPop starts at a hundred and adds ten a frame, which is
-        // the explosion expanding -- and a reader that stops at the SET line
-        // gets an empty list rather than a wrong one, which is at least loud.
-        java.util.Map<String, Integer> vars = new java.util.HashMap<>();
-        Matcher pre = Pattern.compile("^(\\w+)\\s+SET\\s+(\\d+)\\s*$",
-                                      Pattern.MULTILINE)
-                             .matcher(src.substring(0, start));
-        while (pre.find()) {
-            vars.put(pre.group(1), Integer.parseInt(pre.group(2)));
-        }
-
-        List<Integer> flat = new ArrayList<>();
-        String[] lines = src.substring(start + 1).split("\r?\n");
-        for (int i = 0; i < lines.length; i++) {
-            String line = lines[i];
-
-            Matcher set = Pattern.compile("^(\\w+)\\s+SET\\s+(.*?)\\s*$")
-                                 .matcher(line);
-            if (set.find()) {
-                vars.put(set.group(1), value(set.group(2), vars));
-                continue;                           // val SET val+10
-            }
-            if (i > 0 && line.matches("^[A-Za-z_][A-Za-z0-9_]*[: ].*")
-                    && !line.trim().startsWith("dc.")) {
-                break;                              // the next list's label
-            }
-
-            Matcher b = Pattern.compile("dc\\.b\\s+([\\w$]+)\\s*,\\s*([\\w$]+)")
-                               .matcher(line);
-            if (b.find()) {
-                flat.add(((value(b.group(1), vars) & 0xff) << 8)
-                         | (value(b.group(2), vars) & 0xff));
-                continue;
-            }
-            Matcher m = Pattern.compile("dc\\.w\\s+([-*+\\w$,\\s]+)").matcher(line);
-            if (m.find()) {
-                for (String t : m.group(1).split(",")) {
-                    t = t.trim();
-                    if (!t.isEmpty()) {
-                        flat.add(value(t, vars));
-                    }
-                }
-                continue;
-            }
-            if (i > 0 && !line.isBlank() && !line.trim().startsWith(";")) {
-                break;
-            }
-        }
-
-        List<Step> out = new ArrayList<>();
-        for (int i = 0; i + 3 < flat.size(); i += 4) {
-            if (flat.get(i) == -1) {
-                break;                              // cmp.w #-1,d2
-            }
-            out.add(new Step(flat.get(i), flat.get(i + 1), flat.get(i + 2),
-                             flat.get(i + 3)));
-        }
-        return out.toArray(new Step[0]);
-    }
-
-    private static int value(String s) {
-        return value(s, java.util.Map.of());
-    }
-
-    /** A term: a sum of products of numbers, hex literals and set variables. */
-    private static int value(String s, java.util.Map<String, Integer> vars) {
-        int total = 0;
-        for (String term : s.split("\\+")) {
-            int prod = 1;
-            for (String f : term.trim().split("\\*")) {
-                f = f.trim();
-                Integer v = vars.get(f);
-                if (v != null) {
-                    prod *= v;
-                    continue;
-                }
-                try {
-                    prod *= f.startsWith("$") ? Integer.parseInt(f.substring(1), 16)
-                                              : Integer.parseInt(f);
-                } catch (NumberFormatException e) {
-                    return 0;
-                }
-            }
-            total += prod;
-        }
-        return (short) total;
     }
 
     public Step[] flight(int shot) {

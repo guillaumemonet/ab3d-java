@@ -1,7 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * The status panel that sits under the view, from includes/panelraw.

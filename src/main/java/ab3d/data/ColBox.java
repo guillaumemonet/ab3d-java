@@ -1,13 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * {@code ColBoxTable}, from source/ObjectMove: how big each kind of thing is.
@@ -29,46 +22,32 @@ public final class ColBox {
 
     private int[][] rows;
 
-    public static ColBox load(GameData game) {
-        Path src = game.root().resolve("source/ObjectMove");
-        if (Files.isRegularFile(src)) {
-            try {
-                return new ColBox(Files.readString(src,
-                                                   StandardCharsets.ISO_8859_1));
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved table
-            }
-        }
-        return new ColBox(ab3d.gen.Tables.COL_WIDTH, ab3d.gen.Tables.COL_HEIGHT,
-                          ab3d.gen.Tables.COL_SPAN);
+    /** Le nombre de types d'objets que la table décrit. */
+    public static final int TYPES = 20;
+
+    public static ColBox load(GameData game) throws IOException {
+        return fromExe(game.exe());
     }
 
-    private ColBox(int[] width, int[] height, int[] span) {
+    /** Vingt lignes de quatre mots, lues dans l'exécutable. */
+    public static ColBox fromExe(ShippedExe x) {
+        ShippedExe.Span at = ShippedExe.struct("ColBoxTable");
+        int[] w = new int[TYPES], h = new int[TYPES], s = new int[TYPES];
+        for (int i = 0; i < TYPES; i++) {
+            int row = at.at() + i * WORDS * 2;
+            w[i] = x.s16(at.hunk(), row);
+            h[i] = x.s16(at.hunk(), row + 2);
+            s[i] = x.s16(at.hunk(), row + 4);
+        }
+        return new ColBox(w, h, s);
+    }
+
+    ColBox(int[] width, int[] height, int[] span) {
         rows = new int[width.length][];
         for (int i = 0; i < width.length; i++) {
             rows[i] = new int[]{width[i], height[i],
                                 i < span.length ? span[i] : 0, 0};
         }
-    }
-
-    ColBox(String src) {
-        int at = src.indexOf("ColBoxTable:");
-        List<int[]> out = new ArrayList<>();
-        if (at >= 0) {
-            Pattern p = Pattern.compile("dc\\.w\\s+(-?\\d+)\\s*,\\s*(-?\\d+)"
-                                        + "\\s*,\\s*(-?\\d+)\\s*,\\s*(-?\\d+)");
-            Matcher m = p.matcher(src.substring(at));
-            while (m.find()) {
-                out.add(new int[]{Integer.parseInt(m.group(1)),
-                                  Integer.parseInt(m.group(2)),
-                                  Integer.parseInt(m.group(3)),
-                                  Integer.parseInt(m.group(4))});
-                if (m.end() > 2000) {
-                    break;                      // the table, not what follows it
-                }
-            }
-        }
-        rows = out.toArray(new int[0][]);
     }
 
     /** {@code cmp.w (a6),d2}: how far off the line of sight still counts. */

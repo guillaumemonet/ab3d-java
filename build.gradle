@@ -28,6 +28,16 @@ tasks.named('processResources') {
     from(file('config_adf.json'))
 }
 
+// Les outils de vérification et d'étude (src/tools) : compilés à part, ils ne
+// partent pas avec le jeu.
+sourceSets {
+    tools {
+        java.srcDir 'src/tools/java'
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
@@ -58,7 +68,7 @@ tasks.named('run') {
 tasks.register('dump', JavaExec) {
     group = 'ab3d'
     description = 'Dump level / palette / texture information from the original data files'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.DumpTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) {
@@ -69,7 +79,7 @@ tasks.register('dump', JavaExec) {
 tasks.register('frames', JavaExec) {
     group = 'ab3d'
     description = 'Render frames to PNG without opening a window'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.RenderTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) {
@@ -80,7 +90,7 @@ tasks.register('frames', JavaExec) {
 tasks.register('map', JavaExec) {
     group = 'ab3d'
     description = 'Draw a top-down map of a level'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.MapTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) {
@@ -91,7 +101,7 @@ tasks.register('map', JavaExec) {
 tasks.register('textures', JavaExec) {
     group = 'ab3d'
     description = 'Dump the wall texture strip pools and shade palettes to PNG'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.TextureTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) {
@@ -100,13 +110,14 @@ tasks.register('textures', JavaExec) {
 }
 
 tasks.register('printCp') {
-    doLast { println sourceSets.main.runtimeClasspath.asPath }
+    dependsOn 'toolsClasses'
+    doLast { println sourceSets.tools.runtimeClasspath.asPath }
 }
 
 tasks.register('surfaces', JavaExec) {
     group = 'ab3d'
     description = 'List the surface records of a level'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.SurfaceTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
@@ -115,7 +126,7 @@ tasks.register('surfaces', JavaExec) {
 tasks.register('objects', JavaExec) {
     group = 'ab3d'
     description = 'List a level objects, their graphic slot, frame and sprite size'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.ObjectTool'
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
@@ -124,7 +135,7 @@ tasks.register('objects', JavaExec) {
 tasks.register('tool', JavaExec) {
     group = 'ab3d'
     description = 'Run one of the ab3d.tools check programs: -Ptool=KeyCheck'
-    classpath = sourceSets.main.runtimeClasspath
+    classpath = sourceSets.tools.runtimeClasspath
     mainClass = "ab3d.tools.${project.findProperty('tool') ?: 'DumpTool'}"
     systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }

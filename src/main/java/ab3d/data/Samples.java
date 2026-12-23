@@ -1,15 +1,10 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * The sound effects, from {@code SFX_NAMES} in source/loadfromdisk.s and the
@@ -44,72 +39,33 @@ public final class Samples {
     private final List<Sample> samples = new ArrayList<>();
 
     /**
-     * The sample table, from the assembly or from the saved copy.
+     * La table des sons, lue dans l'exécutable, et les sons eux-mêmes, lus sur la disquette 2.
      *
-     * Only the table is saved: which file each number is and how long it says.
-     * The sound itself is on the second floppy either way, so this still needs
-     * the disks even when the source is gone.
+     * Dans l'exécutable : un pointeur vers le chemin du fichier ({@code AB3D2:sounds/...}, terminé
+     * par un zéro) et sa longueur annoncée, par entrée, jusqu'à un long de -1.
      */
     public static Samples load(GameData game) throws IOException {
-        Path src = game.root().resolve("source/loadfromdisk.s");
-        if (Files.isRegularFile(src)) {
-            return new Samples(Files.readString(src, StandardCharsets.ISO_8859_1),
-                               game.sounds());
+        ShippedExe x = game.exe();
+        ShippedExe.Span table = ShippedExe.struct("SFX_NAMES");
+        List<String> names = new ArrayList<>();
+        List<Integer> lengths = new ArrayList<>();
+        for (int p = table.at(); x.s32(table.hunk(), p) != -1; p += 8) {
+            ShippedExe.Span name = x.pointer(table.hunk(), p);
+            String path = name == null ? "" : x.cString(name.hunk(), name.at());
+            names.add(path.substring(path.lastIndexOf('/') + 1).toLowerCase(java.util.Locale.ROOT));
+            lengths.add(x.s32(table.hunk(), p + 4));
         }
-        return new Samples(ab3d.gen.Tables.SAMPLE_NAMES,
-                           ab3d.gen.Tables.SAMPLE_LENGTHS, game.sounds());
+        return new Samples(names.toArray(new String[0]),
+                           lengths.stream().mapToInt(Integer::intValue).toArray(), game.sounds());
     }
 
-    private Samples(String[] names, int[] lengths, Path disk) throws IOException {
+    Samples(String[] names, int[] lengths, Path disk) throws IOException {
         Path dir = disk;
         for (int i = 0; i < names.length; i++) {
             Path file = dir.resolve(names[i]);
             byte[] data = Files.isRegularFile(file) ? Files.readAllBytes(file)
                                                     : new byte[0];
             samples.add(new Sample(names[i], lengths[i], data));
-        }
-    }
-
-    Samples(String src, Path disk) throws IOException {
-        Map<String, Path> files = new LinkedHashMap<>();
-        Path dir = disk;
-        if (Files.isDirectory(dir)) {
-            try (var s = Files.list(dir)) {
-                s.forEach(p -> files.put(
-                        p.getFileName().toString().toLowerCase(),
-                        p));
-            }
-        }
-
-        // the label each entry names, and then what that label's string is
-        Map<String, String> paths = new LinkedHashMap<>();
-        Matcher m = Pattern.compile("(\\w+):\\s*dc\\.b\\s*'([^']*)'").matcher(src);
-        while (m.find()) {
-            paths.put(m.group(1), m.group(2));
-        }
-
-        int at = src.indexOf("SFX_NAMES:");
-        if (at < 0) {
-            return;
-        }
-        for (String line : src.substring(at).split("\r?\n")) {
-            Matcher e = Pattern.compile("^\\s*dc\\.l\\s+(\\w+)\\s*,\\s*(\\d+)")
-                               .matcher(line);
-            if (!e.find()) {
-                if (line.matches("^\\s*dc\\.l\\s+-1\\s*$")) {
-                    break;                          // the table ends here
-                }
-                continue;                           // a comment, or one struck out
-            }
-            String label = e.group(1);
-            int length = Integer.parseInt(e.group(2));
-            String path = paths.get(label);
-            String file = path == null ? null
-                    : path.substring(path.lastIndexOf('/') + 1).toLowerCase();
-            Path on = file == null ? null : files.get(file);
-            samples.add(new Sample(file == null ? label : file, length,
-                                   on == null ? new byte[0]
-                                              : Files.readAllBytes(on)));
         }
     }
 

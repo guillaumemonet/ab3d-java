@@ -155,7 +155,7 @@ public final class Ab3dGame extends SimpleApplication
      * {@code -Dab3d.tell=hurt}: say on the console every time energy changes.
      *
      * The damage path is easy to check away from the game and hard to check
-     * inside it -- {@link ab3d.tools.HurtCheck} drives the same calls in the same
+     * inside it -- {@code HurtCheck} drives the same calls in the same
      * order and watches the energy fall, so a fault that only shows while playing
      * is a fault in something that check does not reach. This prints the one
      * number that tells the two apart.

@@ -50,7 +50,7 @@ public final class FloorTexture {
         // different revision
         Path tile = game.include("floortile");
         if (!Files.isRegularFile(tile)) {
-            throw new IOException("Missing floortile under " + game.root());
+            throw new IOException("pas de floortile sur les disquettes");
         }
         return new FloorTexture(SbDepacker.unpack(Files.readAllBytes(tile)),
                                 SbDepacker.unpack(game.bytes("floorpalscaled")));

@@ -1,7 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * The title picture, from includes/titlescrnraw.

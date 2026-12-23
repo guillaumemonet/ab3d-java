@@ -1,7 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * {@code waterfile} and {@code brightentab}, the two tables the water surface

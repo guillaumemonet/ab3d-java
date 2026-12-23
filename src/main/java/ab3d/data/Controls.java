@@ -1,13 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /**
  * {@code CONTROLBUFFER} and {@code KVALTOASC}, from source/CONTROLLOOP.s.
@@ -54,69 +47,31 @@ public final class Controls {
     /** {@code KVALTOASC}: a four-character name per raw key code. */
     private final String[] names;
 
-    public static Controls load(GameData game) {
-        Path src = game.root().resolve("source/CONTROLLOOP.s");
-        if (Files.isRegularFile(src)) {
-            try {
-                return fromSource(game);
-            } catch (IOException ignored) {
-                // an unreadable source simply means using the saved table
-            }
-        }
-        return new Controls(ab3d.gen.Tables.CONTROL_KEYS,
-                            ab3d.gen.Tables.KEY_NAMES);
+    /** Le nombre de codes clavier bruts que la table des noms couvre. */
+    public static final int KEY_CODES = 120;
+
+    public static Controls load(GameData game) throws IOException {
+        return fromExe(game.exe());
     }
 
-    private Controls(int[] saved, String[] savedNames) {
+    /** Les douze touches par défaut et les noms des touches, lus dans l'exécutable. */
+    public static Controls fromExe(ShippedExe x) {
+        ShippedExe.Span keys = ShippedExe.struct("CONTROLBUFFER");
+        int[] k = new int[Action.values().length];
+        for (int i = 0; i < k.length; i++) {
+            k[i] = x.u8(keys.hunk(), keys.at() + i);
+        }
+        ShippedExe.Span names = ShippedExe.struct("KVALTOASC");
+        String[] n = new String[KEY_CODES];
+        for (int i = 0; i < n.length; i++) {
+            n[i] = x.text(names.hunk(), names.at() + 4 * i, 4);
+        }
+        return new Controls(k, n);
+    }
+
+    Controls(int[] saved, String[] savedNames) {
         System.arraycopy(saved, 0, keys, 0, keys.length);
         names = savedNames.clone();
-    }
-
-    private static Controls fromSource(GameData game) throws IOException {
-        return new Controls(Files.readString(
-                game.root().resolve("source/CONTROLLOOP.s"),
-                StandardCharsets.ISO_8859_1));
-    }
-
-    Controls(String src) {
-        this.names = readNames(src);
-        readDefaults(src);
-    }
-
-    /**
-     * {@code KVALTOASC}: four characters per raw key, in code order.
-     *
-     * The table is written with both kinds of quote -- double around the ones
-     * holding a backslash or an apostrophe's neighbours, single around the
-     * blanks -- so both are taken, and each string is exactly four characters
-     * whatever is in it.
-     */
-    private static String[] readNames(String src) {
-        int at = src.indexOf("KVALTOASC:");
-        if (at < 0) {
-            return new String[0];
-        }
-        int end = src.indexOf("\n even", at);
-        String block = src.substring(at, end < 0 ? src.length() : end);
-        List<String> out = new ArrayList<>();
-        Matcher m = Pattern.compile("[\"']((?:[^\"'\\n]){4})[\"']").matcher(block);
-        while (m.find()) {
-            out.add(m.group(1));
-        }
-        return out.toArray(new String[0]);
-    }
-
-    /** The twelve {@code dc.b $xx} of {@code CONTROLBUFFER}. */
-    private void readDefaults(String src) {
-        int at = src.indexOf("CONTROLBUFFER:");
-        if (at < 0) {
-            return;
-        }
-        Matcher m = Pattern.compile("dc\\.b\\s+\\$([0-9a-fA-F]+)")
-                           .matcher(src.substring(at));
-        for (int i = 0; i < keys.length && m.find(); i++) {
-            keys[i] = Integer.parseInt(m.group(1), 16);
-        }
     }
 
     public int key(Action a) {

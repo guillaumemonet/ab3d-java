@@ -1,13 +1,8 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -79,32 +74,59 @@ public final class SpriteBank {
     private final SpriteSheet[] sheets = new SpriteSheet[SHEETS.length];
     private final List<List<Frame>> frames = new ArrayList<>();
 
-    public SpriteBank(GameData game) {
-        Map<String, List<Frame>> tables = parseFrameTables(game);
+    public SpriteBank(GameData game) throws IOException {
+        List<List<Frame>> tables = frameTables(game.exe());
         for (int i = 0; i < SHEETS.length; i++) {
             try {
                 sheets[i] = SpriteSheet.load(game, SHEETS[i], PALETTES[i]);
             } catch (IOException e) {
-                sheets[i] = null;        // a sheet the repository does not carry
+                sheets[i] = null;        // a sheet the disks do not carry
             }
-            frames.add(tables.containsKey(FRAME_LABELS[i])
-                       ? tables.get(FRAME_LABELS[i]) : saved(i));
+            frames.add(tables.get(i));
         }
     }
 
+    /** Ce que la table des objets donne pour chaque emplacement : quatre pointeurs. */
+    private static final int OBJECT_ENTRY = 16, FRAMES_FIELD = 8, PALETTE_FIELD = 12;
+
+    /** La taille d'une palette de planche : quinze rangées de trente-deux couleurs sur 16 bits. */
+    public static final int PALETTE_BYTES = 15 * 32 * 2;
+
+    /** La palette d'un emplacement, lue dans l'exécutable, ou null s'il n'en a pas. */
+    public static byte[] palette(ShippedExe x, int slot) {
+        ShippedExe.Span table = ShippedExe.struct("Objects");
+        ShippedExe.Span p = x.pointer(table.hunk(), table.at() + OBJECT_ENTRY * slot + PALETTE_FIELD);
+        return p == null ? null : x.slice(p.hunk(), p.at(), PALETTE_BYTES);
+    }
+
     /**
-     * The frame table this slot had when the assembly was last read.
+     * Les tables d'images, lues dans l'exécutable.
      *
-     * Two numbers a frame, in the order {@link ab3d.tools.TableGen} wrote them.
+     * La table des objets donne pour chaque emplacement l'adresse de sa table d'images, mais pas
+     * sa longueur : une table s'arrête où commence la donnée suivante que la table des objets
+     * désigne (sa palette, le plus souvent). Une image fait deux mots : le début de ses colonnes
+     * et le décalage vers le bas.
      */
-    private static List<Frame> saved(int slot) {
-        if (slot >= ab3d.gen.Tables.SPRITE_FRAMES.length) {
-            return List.of();
+    public static List<List<Frame>> frameTables(ShippedExe x) {
+        ShippedExe.Span table = ShippedExe.struct("Objects");
+        java.util.TreeSet<Integer> starts = new java.util.TreeSet<>();
+        for (int i = 0; i < SHEETS.length * 4; i++) {
+            ShippedExe.Span p = x.pointer(table.hunk(), table.at() + 4 * i);
+            if (p != null && p.hunk() == table.hunk()) {
+                starts.add(p.at());
+            }
         }
-        int[] flat = ab3d.gen.Tables.SPRITE_FRAMES[slot];
-        List<Frame> out = new ArrayList<>(flat.length / 2);
-        for (int i = 0; i < flat.length; i += 2) {
-            out.add(new Frame(flat[i], flat[i + 1]));
+        List<List<Frame>> out = new ArrayList<>();
+        for (int i = 0; i < SHEETS.length; i++) {
+            ShippedExe.Span f = x.pointer(table.hunk(), table.at() + OBJECT_ENTRY * i + FRAMES_FIELD);
+            List<Frame> list = new ArrayList<>();
+            if (f != null) {
+                Integer end = starts.higher(f.at());
+                for (int p = f.at(); end != null && p < end; p += 4) {
+                    list.add(new Frame(x.s16(f.hunk(), p) & 0xffff, x.s16(f.hunk(), p + 2) & 0xffff));
+                }
+            }
+            out.add(list);
         }
         return out;
     }
@@ -163,98 +185,4 @@ public final class SpriteBank {
     private static final Pattern DCW = Pattern.compile(
             "^\\s*dc\\.w\\s+([0-9*+()\\s]+?)\\s*,\\s*([0-9*+()\\s]+?)\\s*$");
 
-    private static Map<String, List<Frame>> parseFrameTables(GameData game) {
-        Map<String, List<Frame>> out = new HashMap<>();
-        Path src = game.root().resolve("source/objdraw3.chipram");
-        if (!Files.isRegularFile(src)) {
-            return out;
-        }
-        try {
-            List<Frame> current = null;
-            for (String line : Files.readAllLines(src, java.nio.charset.StandardCharsets.ISO_8859_1)) {
-                Matcher label = LABEL.matcher(line.trim());
-                if (label.find()) {
-                    current = out.computeIfAbsent(label.group(1), k -> new ArrayList<>());
-                    continue;
-                }
-                if (current == null) {
-                    continue;
-                }
-                Matcher dcw = DCW.matcher(line);
-                if (dcw.matches()) {
-                    current.add(new Frame(value(dcw.group(1)), value(dcw.group(2))));
-                } else if (!line.isBlank() && !line.trim().startsWith(";")) {
-                    current = null;      // anything else ends the table
-                }
-            }
-        } catch (IOException ignored) {
-            // no frame tables simply means every object draws its first frame
-        }
-        return out;
-    }
-
-    /**
-     * Evaluates the constants the tables are written with.
-     *
-     * The offsets are arithmetic rather than literals -- {@code 64*4},
-     * {@code 64*3*4}, {@code (128+16)*4} -- because they are written as a frame
-     * width times a frame number, which is how the tables stay readable when a
-     * sheet is re-cut. Brackets bind tighter than the product, so the sum inside
-     * one has to be evaluated first; splitting on the operators in turn gets
-     * {@code (128+16)*4} wrong.
-     */
-    private static int value(String expr) {
-        return new Expr(expr).sum();
-    }
-
-    /** Sums of products with brackets, which is the whole grammar in use. */
-    private static final class Expr {
-        private final String text;
-        private int at;
-
-        Expr(String text) {
-            this.text = text;
-        }
-
-        int sum() {
-            int total = product();
-            while (peek() == '+') {
-                at++;
-                total += product();
-            }
-            return total;
-        }
-
-        private int product() {
-            int total = factor();
-            while (peek() == '*') {
-                at++;
-                total *= factor();
-            }
-            return total;
-        }
-
-        private int factor() {
-            if (peek() == '(') {
-                at++;
-                int inner = sum();
-                if (peek() == ')') {
-                    at++;
-                }
-                return inner;
-            }
-            int start = at;
-            while (at < text.length() && Character.isDigit(text.charAt(at))) {
-                at++;
-            }
-            return start == at ? 0 : Integer.parseInt(text.substring(start, at));
-        }
-
-        private char peek() {
-            while (at < text.length() && Character.isWhitespace(text.charAt(at))) {
-                at++;
-            }
-            return at < text.length() ? text.charAt(at) : ' ';
-        }
-    }
 }

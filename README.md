@@ -57,8 +57,9 @@ jingles, and the ten 3D models — was never on a disk as a separate file: the e
 port reads it back from that executable (`abd.pk`, Crunch-Mania packed, unpacked by the kit); where each table
 lies is written down in `src/main/resources/ab3d/abd-pk.properties`.
 
-The source tree published by Team17 is not needed to play. It serves the conformance checks, which compare the
-port with the assembly (`-Dab3d.root`, `../ab3d-rtg` by default).
+The source tree published by Team17 is not needed to play, and the game never reads it. It serves the
+conformance checks only, which compare the port with the assembly; the tool tasks point at it with
+`-Dab3d.root` (`../ab3d-rtg` by default).
 
 From a checkout:
 
@@ -159,35 +160,35 @@ rounding; above it `HdView` does, working every pixel out from the geometry.
 the picture and the play: two versions that give the same file draw and play the
 same. It is the check to run before and after any rewrite.
 
-The tables are not copied by hand: they are **parsed from the assembly**.
-Weapon animations, the collision table, weapon records, menu screens, sample
-names, default keys — everything comes from `source/`. Two entries of the sound
-table are commented out; a hand copy would have shifted everything after the
-tenth by one.
+The tables are not copied by hand, and none is kept in the repository: they are
+**read from the shipped executable**. Weapon records and animations, the
+collision table, shot animations, menu screens, level names, sample names,
+default keys and key names, end zones, sprite frame tables and palettes — each
+sits at a place written down in `abd-pk.properties`, and the pointers between
+them are followed through the executable's own relocation table.
 
-What these parsers find is then **written once and for all** to
-`ab3d/gen/Tables.java` by `gradle tool -Ptool=TableGen`. The parsers remain
-what decides; the generated file is only their answer, kept, so that the source
-tree is no longer needed for that. `TableCheck` loads each table both ways and
-compares them, which is the only thing that makes the operation safe.
+`TableCheck` reads every one of them a second time from the assembly
+(`AsmTables`, a development tool) and compares. They agree, with two known
+exceptions where the shipped game is not what the published source assembles
+to: the credits screen has one more line, and the palette of the monster that
+is not in the game differs. The port follows the shipped game.
 
-Three more things are **computed instead of read**, and each has its check
+Two more things are **computed instead of read**, and each has its check
 that holds it byte for byte against the original file:
 
 | what is no longer shipped | the rule | the check |
 | --- | --- | --- |
 | `xtocopx` (192 B) | `(column + column/32) × 4` — the copper list skips a `$106` pair every 32 colours | `BuiltTableCheck` |
 | `iterfile` (2 KB) | the smallest power of two ≥ n, and its mask | `BuiltTableCheck` |
-| the fourteen shades of each `.pal` (13 KB) | `v × (15 − shade) / 15`, the last shade to black | `ShadeCheck` |
 
-The shading rule was not guessed: the tree's fourteen palettes give 6,720
-samples of "this component at this shade becomes that one" and **none
-contradicts another**. Only the top thirty-two colours of each palette are
-kept.
+`ShadeCheck` also keeps the rule the sprite palettes' fourteen darker rows follow
+(`v × (15 − shade) / 15`, the last shade to black): 6,720 samples and **none
+contradicts another**. The game no longer needs it — the palettes are read
+whole from the executable — but it documents how they were made.
 
 ## Conformance checks
 
-`src/main/java/ab3d/tools/` holds some fifty programs that check the port
+`src/tools/java/ab3d/tools/` (a separate source set, not shipped with the game) holds some fifty programs that check the port
 against the source, without opening a window:
 
 ```

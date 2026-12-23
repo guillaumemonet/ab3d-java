@@ -1,7 +1,6 @@
 package ab3d.data;
 
 import java.io.IOException;
-import java.nio.file.Files;
 
 /**
  * A ProTracker module, as {@code mt_init} in source/jg.s reads one.

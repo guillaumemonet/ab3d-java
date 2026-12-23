@@ -13,20 +13,20 @@ import java.nio.file.Paths;
  * disquettes, et ce que l'exécutable {@code abd.pk} avait compilé en lui (tables, palettes, modèles
  * 3D), dépacké de ce même exécutable par {@link ShippedExe}. Le dépôt ne porte aucune donnée du jeu.
  *
- * <p>L'arbre des sources publiées ({@code -Dab3d.root}, par défaut {@code ../ab3d-rtg}) ne sert
- * qu'au développement : les niveaux de test des auteurs et les vérifications qui comparent le
- * portage aux sources. Le jeu ne le demande pas.
+ * <p>L'arbre des sources publiées ne sert qu'au développement -- les niveaux de test des auteurs et
+ * les vérifications qui comparent le portage aux sources -- et seulement s'il est désigné
+ * explicitement par {@code -Dab3d.root}. Sans cette option, rien n'est lu hors des disquettes.
  */
 public final class GameData {
 
     /** Les disquettes montées : la racine d'un volume en mémoire. */
     private final Path disks;
-    /** L'arbre des sources, s'il est là. */
+    /** L'arbre des sources désigné par {@code -Dab3d.root}, ou null. */
     private final Path root;
 
     private GameData(Path disks, Path root) {
         this.disks = disks;
-        this.root = root.toAbsolutePath().normalize();
+        this.root = root == null ? null : root.toAbsolutePath().normalize();
     }
 
     private static Path mounted;
@@ -43,7 +43,8 @@ public final class GameData {
                 throw new UncheckedIOException(e);
             }
         }
-        return new GameData(mounted, Paths.get(System.getProperty("ab3d.root", "../ab3d-rtg")));
+        String src = System.getProperty("ab3d.root");
+        return new GameData(mounted, src == null || src.isBlank() ? null : Paths.get(src));
     }
 
     /** Ce que le lanceur a monté, pour toute la suite. */
@@ -61,9 +62,18 @@ public final class GameData {
         return disks;
     }
 
-    /** L'arbre des sources publiées, qui peut ne pas exister. */
+    /** L'arbre des sources publiées (outils de développement), désigné par {@code -Dab3d.root}. */
     public Path root() {
+        if (root == null) {
+            throw new IllegalStateException(
+                    "cet outil compare aux sources de Team17 : -Dab3d.root=<dossier des sources>");
+        }
         return root;
+    }
+
+    /** Vrai si un arbre des sources a été désigné. */
+    public boolean hasRoot() {
+        return root != null;
     }
 
     /** Les niveaux de la disquette 2, par exemple {@code level_a}, en minuscules. */
@@ -90,7 +100,7 @@ public final class GameData {
      */
     public Path include(String name) {
         Path onDisk = disks.resolve("includes").resolve(name);
-        if (Files.isRegularFile(onDisk)) {
+        if (Files.isRegularFile(onDisk) || root == null) {
             return onDisk;
         }
         return root.resolve("includes").resolve(name);
@@ -110,7 +120,7 @@ public final class GameData {
         if (Files.isRegularFile(p)) {
             return Files.readAllBytes(p);
         }
-        throw new IOException("pas de « " + name + " » sur les disquettes ni dans " + root);
+        throw new IOException("pas de « " + name + " » sur les disquettes");
     }
 
     private ShippedExe exe;
@@ -127,7 +137,8 @@ public final class GameData {
         return exe;
     }
 
-    private ShippedExe exe() throws IOException {
+    /** L'exécutable dépacké, ou une erreur s'il manque ou n'est pas de l'édition connue. */
+    public ShippedExe exe() throws IOException {
         ShippedExe e = shippedExe();
         if (e == null) {
             throw new IOException("abd.pk illisible ou d'une autre édition sur la disquette 1");
@@ -176,7 +187,7 @@ public final class GameData {
         if (Files.isRegularFile(bin)) {
             return new LevelFiles(bin, dir.resolve("twolev.graph.bin"), dir.resolve("twolev.clips"));
         }
-        for (Path src : new Path[] { gameLevels(), devLevels() }) {
+        for (Path src : root == null ? new Path[0] : new Path[] { gameLevels(), devLevels() }) {
             bin = src.resolve(name + ".bin");
             if (Files.isRegularFile(bin)) {
                 Path graph = src.resolve(name + ".graph.bin");
@@ -191,7 +202,7 @@ public final class GameData {
                 return new LevelFiles(bin, graph, clips);
             }
         }
-        throw new IOException("pas de niveau « " + name + " » sur la disquette 2 ni dans " + root);
+        throw new IOException("pas de niveau « " + name + " » sur la disquette 2");
     }
 
     public record LevelFiles(Path bin, Path graph, Path clips) {}

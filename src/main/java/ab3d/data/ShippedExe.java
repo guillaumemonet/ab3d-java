@@ -21,6 +21,13 @@ import java.util.TreeMap;
  * {@link CrunchMania#decode} du kit, puis se découpe en hunks d'après les tailles que donne
  * l'en-tête du fichier.
  *
+ * <p>Après les hunks, le flux dépacké porte leur table de relocation, que le décompacteur applique
+ * au chargement : pour chaque hunk à corriger (numérotés depuis zéro à partir du premier hunk
+ * dépacké), des groupes faits d'un nombre, du hunk visé, puis d'autant d'écarts en mots depuis la
+ * position précédente (un écart nul annonce un écart sur un long) ; un numéro négatif termine la
+ * table. Le portage ne reloge rien : il s'en sert pour suivre un pointeur jusqu'à sa cible
+ * ({@link #pointer}).
+ *
  * <p>Où chaque table se trouve est une donnée, rangée à côté des classes dans
  * {@code abd-pk.properties}, pas dans le code. La taille dépackée qui y est notée identifie
  * l'édition : un autre exécutable est laissé de côté.
@@ -39,9 +46,41 @@ public final class ShippedExe {
     private static final Layout LAYOUT = Layout.read();
 
     private final byte[][] hunks;
+    /** Pour chaque hunk, la position de chaque pointeur et le hunk qu'il vise. */
+    private final Map<Integer, Integer>[] relocs;
 
-    private ShippedExe(byte[][] hunks) {
+    private ShippedExe(byte[][] hunks, Map<Integer, Integer>[] relocs) {
         this.hunks = hunks;
+        this.relocs = relocs;
+    }
+
+    /**
+     * Le pointeur rangé à cette position : le hunk qu'il vise et la position dans ce hunk, ou null
+     * si aucun pointeur n'est rangé là.
+     */
+    public Span pointer(int hunk, int at) {
+        Integer target = relocs[hunk] == null ? null : relocs[hunk].get(at);
+        return target == null ? null : new Span(target, be32(hunks[hunk], at), 0);
+    }
+
+    /** Un mot signé d'un hunk. */
+    public int s16(int hunk, int at) {
+        return (short) (((hunks[hunk][at] & 0xff) << 8) | (hunks[hunk][at + 1] & 0xff));
+    }
+
+    /** Un long d'un hunk. */
+    public int s32(int hunk, int at) {
+        return be32(hunks[hunk], at);
+    }
+
+    /** Un octet non signé d'un hunk. */
+    public int u8(int hunk, int at) {
+        return hunks[hunk][at] & 0xff;
+    }
+
+    /** Le nombre de hunks, décompacteur compris. */
+    public int hunkCount() {
+        return hunks.length;
     }
 
     /** Les noms des tables prises dans l'exécutable, triés. */
@@ -63,6 +102,29 @@ public final class ShippedExe {
     public static Span where(String name) {
         Span s = LAYOUT.tables.get(name);
         return s != null ? s : LAYOUT.models.get(name);
+    }
+
+    /** Où commence une table à structure ({@code struct.} dans la disposition). */
+    public static Span struct(String name) {
+        Span s = LAYOUT.structs.get(name);
+        if (s == null) {
+            throw new IllegalArgumentException("pas de « " + name + " » dans abd-pk.properties");
+        }
+        return s;
+    }
+
+    /** Une chaîne de {@code length} octets, telle quelle. */
+    public String text(int hunk, int at, int length) {
+        return new String(hunks[hunk], at, length, java.nio.charset.StandardCharsets.ISO_8859_1);
+    }
+
+    /** Une chaîne terminée par un zéro. */
+    public String cString(int hunk, int at) {
+        int end = at;
+        while (end < hunks[hunk].length && hunks[hunk][end] != 0) {
+            end++;
+        }
+        return text(hunk, at, end - at);
     }
 
     /** Les octets d'une table. */
@@ -142,11 +204,59 @@ public final class ShippedExe {
             }
             at += size;
         }
-        return new ShippedExe(hunks);
+        Map<Integer, Integer>[] relocs = readRelocs(out, at, n);
+        return relocs == null ? null : new ShippedExe(hunks, relocs);
+    }
+
+    /** La table de relocation qui suit les hunks dans le flux dépacké, ou null si elle est abîmée. */
+    @SuppressWarnings("unchecked")
+    private static Map<Integer, Integer>[] readRelocs(byte[] d, int p, int n) {
+        Map<Integer, Integer>[] out = new Map[n];
+        try {
+            while (true) {
+                int hunk = (short) be16(d, p);
+                p += 2;
+                if (hunk < 0) {
+                    return out;
+                }
+                int fileHunk = hunk + 1;
+                if (fileHunk >= n - 1) {
+                    return null;
+                }
+                Map<Integer, Integer> map = out[fileHunk] == null
+                        ? (out[fileHunk] = new java.util.HashMap<>()) : out[fileHunk];
+                while (true) {
+                    int count = be16(d, p);
+                    p += 2;
+                    if (count == 0) {
+                        break;
+                    }
+                    int target = be16(d, p) + 1;
+                    p += 2;
+                    int at = 0;
+                    for (int i = 0; i < count; i++) {
+                        int step = be16(d, p);
+                        p += 2;
+                        if (step == 0) {
+                            step = be32(d, p);
+                            p += 4;
+                        }
+                        at += step * 2;
+                        map.put(at, target);
+                    }
+                }
+            }
+        } catch (ArrayIndexOutOfBoundsException e) {
+            return null;
+        }
     }
 
     /** Jusqu'où chercher l'en-tête du flux dans le hunk du décompacteur. */
     private static final int STUB_SEARCH = 0x400;
+
+    private static int be16(byte[] b, int at) {
+        return ((b[at] & 0xff) << 8) | (b[at + 1] & 0xff);
+    }
 
     private static int be32(byte[] b, int at) {
         return ((b[at] & 0xff) << 24) | ((b[at + 1] & 0xff) << 16) | ((b[at + 2] & 0xff) << 8)
@@ -154,7 +264,8 @@ public final class ShippedExe {
     }
 
     /** {@code abd-pk.properties}. */
-    private record Layout(int unpacked, Map<String, Span> tables, Map<String, Span> models) {
+    private record Layout(int unpacked, Map<String, Span> tables, Map<String, Span> models,
+                          Map<String, Span> structs) {
 
         static Layout read() {
             Properties p = new Properties();
@@ -166,20 +277,25 @@ public final class ShippedExe {
             } catch (IOException e) {
                 throw new IllegalStateException(e);
             }
-            Map<String, Span> tables = new TreeMap<>(), models = new TreeMap<>();
+            Map<String, Span> tables = new TreeMap<>(), models = new TreeMap<>(),
+                    structs = new TreeMap<>();
             for (String key : p.stringPropertyNames()) {
                 if (key.startsWith("table.")) {
                     tables.put(key.substring(6), span(p.getProperty(key)));
                 } else if (key.startsWith("model.")) {
                     models.put(key.substring(6), span(p.getProperty(key)));
+                } else if (key.startsWith("struct.")) {
+                    structs.put(key.substring(7), span(p.getProperty(key)));
                 }
             }
-            return new Layout(Integer.decode(p.getProperty("unpacked").trim()), tables, models);
+            return new Layout(Integer.decode(p.getProperty("unpacked").trim()), tables, models,
+                              structs);
         }
 
         private static Span span(String v) {
             String[] f = v.trim().split("\\s+");
-            return new Span(Integer.decode(f[0]), Integer.decode(f[1]), Integer.decode(f[2]));
+            return new Span(Integer.decode(f[0]), Integer.decode(f[1]),
+                            f.length > 2 ? Integer.decode(f[2]) : 0);
         }
     }
 }
