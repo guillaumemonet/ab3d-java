@@ -168,36 +168,6 @@ d'origine n'est pas inclus dans ce dépôt.
 Là où les sources publiées et le jeu vendu sur disquette ne concordent pas (quelques tables, l'écran des
 crédits), le portage suit le jeu vendu, qu'il lit sur la disquette du joueur.
 
-## En développement
-
-Ce portage est **toujours en développement**, et il le restera : il y aura toujours un bug, ou un détail qui ne
-colle pas avec le jeu d'origine.
-
-C'est la conséquence de la manière dont il est fait. Le jeu n'est pas refait « à l'œil » d'après ce qu'on voit à
-l'écran : son code d'origine, écrit pour le processeur et les puces de l'Amiga, est recopié routine par routine
-en Java. Chaque routine recopiée peut porter une petite erreur — un calcul arrondi autrement, un test inversé, un
-débordement que l'Amiga faisait et que Java ne fait pas, une table mal lue — et une seule suffit pour qu'un ennemi
-prenne un autre chemin, qu'une porte réagisse en retard ou qu'une image clignote. Ces erreurs-là ne se voient
-souvent qu'en jouant, à un endroit précis, dans un enchaînement précis.
-
-Pour les limiter, le comportement du portage est régulièrement comparé à celui du jeu d'origine, image par image
-et routine par routine, sur des parties rejouées à l'identique : les déplacements du joueur et les portes coïncident aujourd'hui avec l'original sur
-les parcours comparés, les ennemis et les tirs en grande partie. Mais une comparaison ne couvre que ce qu'elle
-rejoue : le reste du jeu n'est vérifié qu'en y jouant.
-
-Il faut aussi distinguer deux cas :
-
-- **ce qui est un défaut du portage** : à signaler, pour qu'il soit corrigé ;
-- **ce qui est une bizarrerie du jeu d'origine** : le portage la garde volontairement, même quand elle ressemble à
-  un bug, parce que corriger le jeu n'est pas son but. Ces cas sont signalés dans le code là où ils se trouvent.
-  Par exemple : un mot de passe ne rend jamais qu'une seule des armes possédées, le souffle des explosions ne
-  faiblit pas avec la distance, et la musique de fond ne joue pas ; tout cela vient du jeu d'origine.
-
-Si vous voyez quelque chose qui ne ressemble pas au jeu d'origine, ouvrez une *issue* en indiquant le niveau,
-l'endroit, ce que vous faisiez, ce que vous avez vu et ce que le jeu d'origine fait à la place ; une capture
-d'écran ou une courte vidéo aide beaucoup. La liste des écarts connus est tenue à jour dans
-[Ce qui manque](#ce-qui-manque).
-
 ## Ce qui manque
 
 Le mode deux joueurs, et le grand alien (`biguglyalien.s`), présent dans les sources mais qu'aucun niveau ne fait
