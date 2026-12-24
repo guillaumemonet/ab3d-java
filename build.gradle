@@ -66,7 +66,7 @@ java {
 application {
     mainClass = 'ab3d.Ab3dGame'
     // Les disquettes sont trouvées par le lanceur d'amiga-port-kit ; l'arbre des
-    // sources (../ab3d-rtg) ne sert qu'aux vérifications de développement.
+    // sources (../sources/ab3d-rtg) ne sert qu'aux vérifications de développement.
 }
 
 tasks.named('run') {
@@ -89,7 +89,7 @@ tasks.register('dump', JavaExec) {
     description = 'Dump level / palette / texture information from the original data files'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.DumpTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }
@@ -100,7 +100,7 @@ tasks.register('frames', JavaExec) {
     description = 'Render frames to PNG without opening a window'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.RenderTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }
@@ -111,7 +111,7 @@ tasks.register('map', JavaExec) {
     description = 'Draw a top-down map of a level'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.MapTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }
@@ -122,7 +122,7 @@ tasks.register('textures', JavaExec) {
     description = 'Dump the wall texture strip pools and shade palettes to PNG'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.TextureTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }
@@ -138,7 +138,7 @@ tasks.register('surfaces', JavaExec) {
     description = 'List the surface records of a level'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.SurfaceTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
@@ -147,7 +147,7 @@ tasks.register('objects', JavaExec) {
     description = 'List a level objects, their graphic slot, frame and sprite size'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = 'ab3d.tools.ObjectTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
@@ -156,7 +156,7 @@ tasks.register('tool', JavaExec) {
     description = 'Run one of the ab3d.tools check programs: -Ptool=KeyCheck'
     classpath = sourceSets.tools.runtimeClasspath
     mainClass = "ab3d.tools.${project.findProperty('tool') ?: 'DumpTool'}"
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../ab3d-rtg'
+    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
     if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
