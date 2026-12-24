@@ -5,9 +5,10 @@
 The Amiga game **Alien Breed 3D** (Team17 / Ocean, 1995) in Java, for PC, run **from the original game files**.
 The repository contains no game data.
 
-The engine follows, routine by routine, the source code Team17 released: the same game logic, the same integer
-arithmetic, the same drawing order. jMonkeyEngine only opens the window, reads the keyboard and shows the
-picture the engine has computed.
+The engine follows, routine by routine, the source code Team17 released in 1997 (see
+[Origin of the sources](#origin-of-the-sources)): the same game logic, the same integer arithmetic, the same
+drawing order. The picture is computed by the engine itself; [jMonkeyEngine](https://jmonkeyengine.org/) is only
+used to open the window, read the keyboard, show that picture and play the sound.
 
 ## Screenshots
 
@@ -34,6 +35,9 @@ Images can be given as `.ipf`, `.adf`, `.adz` or `.zip`: they are recognised by 
 name. At start-up the [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) launcher looks for them
 in `-Dab3d.adf=<folder>`, `~/.amiga-ports/ab3d/adf`, `./adf` and `../adf`; if they are not there it offers to
 **import** them. The port never downloads the game.
+
+The game is on sale again from Team17 in the **Alien Breed 35th Anniversary Collection** (2026, Steam and other
+stores); second-hand original disks work too.
 
 Nothing is extracted to disk: the disks are read in memory. They hold the sixteen levels, the sounds, sprites,
 textures and title screen; the rest (palettes, font, 3D models, weapon tables…) is read from the program on disk
@@ -147,6 +151,21 @@ ORIGINAL mode the original routines draw.
 The game's tables (weapon data, animations, keys, level names, palettes…) are not copied into the repository:
 they are read from the program on the player's disk.
 
+## Origin of the sources
+
+The source code of Alien Breed 3D (68000 assembly, written by Andy Clitheroe at Team17) was released by Team17 in
+**March 1997** on the cover CD of **Amiga Format** magazine (AFCD11, issue 95), inside the source archive of
+*Alien Breed 3D II*. The text that came with the CD described it so: *"the code's freeware […] the only thing you
+can't do with it is release your own commercial game based on this code"*.
+
+These sources were later taken up by John Girvin (AB3D-RTG), then gathered in the
+[mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg) repository, which declares no licence. That tree was the
+reference; the port follows the main program `jg.s` and the files it includes. The original source code is not
+included in this repository.
+
+Where the released sources and the game sold on disk disagree (a few tables, the credits screen), the port
+follows the game as sold, which it reads from the player's disk.
+
 ## What is missing
 
 Two-player mode, and the big alien (`biguglyalien.s`), present in the sources but brought in by no level. The
@@ -159,9 +178,26 @@ background music does not play, as in the original game; only the end-of-level j
 This project is an independent reimplementation of the *Alien Breed 3D* engine, designed to reproduce the
 original game's behaviour on modern platforms.
 
-The engine was written from the original source code (68000 assembly), released together with that of *Alien
-Breed 3D II* and available in [mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg). That source code is not
-included in this repository, and the port neither includes nor redistributes the original game's executables.
+The engine was written from the original source code released by Team17 (see
+[Origin of the sources](#origin-of-the-sources)). That source code is not included in this repository, and the
+port neither includes nor redistributes the original game's executables.
+
+### Rights holders
+
+The holders of the rights were researched in December 2026 (this is not legal advice):
+
+- *Alien Breed 3D* was developed by **Team17 Software Limited** and published in 1995 by **Ocean Software**; the
+  terms of the publishing contract are not public.
+- The Team17 company is now **Team 17 Digital Limited** (Companies House no. 02621976), a subsidiary of
+  **everplay group plc** (formerly Team17 Group plc). It holds the *Alien Breed* trade mark and republishes the
+  game in 2026 in the *Alien Breed 35th Anniversary Collection*: it is the likely holder of the rights to the game.
+- No sign was found of any right kept by Ocean or its successors (Infogrames, Atari).
+- The 1997 Amiga Format text allows non-commercial use of the code, but it was written by the magazine's staff
+  and says nothing of the game data; this project does not rely on it alone.
+
+A request for permission for this non-commercial port, which carries no game data, is to be sent to Team 17
+Digital Limited; this README will be updated with its answer. Until then, any request for removal will be
+honoured without argument.
 
 ### Original Game Files
 
