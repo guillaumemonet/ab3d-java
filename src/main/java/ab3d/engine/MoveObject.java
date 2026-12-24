@@ -9,9 +9,7 @@ import ab3d.data.Zone;
  * The original works in sixteen-bit words almost throughout -- the coordinates,
  * the line's run, every product taken from two words and every quotient kept to a
  * word -- and this follows it step for step, down to what a division that does
- * not fit in a word leaves behind (the dividend, untouched). It was checked call
- * by call against the original routine, run by the development oracle with the
- * same inputs.
+ * not fit in a word leaves behind (the dividend, untouched).
  *
  * Three steps, repeated for each room the point crosses into:
  * <ol>

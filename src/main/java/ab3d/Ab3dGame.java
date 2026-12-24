@@ -155,11 +155,8 @@ public final class Ab3dGame extends SimpleApplication
     /**
      * {@code -Dab3d.tell=hurt}: say on the console every time energy changes.
      *
-     * The damage path is easy to check away from the game and hard to check
-     * inside it -- {@code HurtCheck} drives the same calls in the same
-     * order and watches the energy fall, so a fault that only shows while playing
-     * is a fault in something that check does not reach. This prints the one
-     * number that tells the two apart.
+     * The damage path is hard to follow from inside the game: this prints the
+     * one number that tells where a fault seen while playing comes from.
      */
     private static final boolean TELL_HURT =
             "hurt".equals(System.getProperty("ab3d.tell"));

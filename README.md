@@ -144,14 +144,6 @@ emulation).
 `HdView`, in `ab3d.engine`, computes the extended-mode view from the same geometry as the original drawing; in
 ORIGINAL mode the original routines draw.
 
-The rest of the repository is not shipped with the game:
-
-- `src/tools/java`: windowless checking programs (`./gradlew tool -Ptool=<Name>`), which compare the port with
-  the sources and replay the sixteen levels;
-- `src/oracle/java`: development tools that run the original game to compare its behaviour with the port's;
-- `docs/`: [technical notes](docs/NOTES_en.md), [audit](docs/AUDIT.md) of the differences from the original,
-  work [plan](docs/PLAN.md).
-
 The game's tables (weapon data, animations, keys, level names, palettes…) are not copied into the repository:
 they are read from the program on the player's disk.
 

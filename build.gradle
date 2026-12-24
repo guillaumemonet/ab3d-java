@@ -28,35 +28,6 @@ tasks.named('processResources') {
     from(file('config_adf.json'))
 }
 
-// Les outils de vérification et d'étude (src/tools) : compilés à part, ils ne
-// partent pas avec le jeu.
-sourceSets {
-    tools {
-        java.srcDir 'src/tools/java'
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
-    }
-    // L'oracle : le jeu d'origine exécuté sur une A1200 virtuelle (kit-oracle), pour comparer le
-    // moteur Java à l'original. Outil de développement, jamais livré.
-    oracle {
-        java.srcDir 'src/oracle/java'
-        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
-        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
-    }
-}
-
-dependencies {
-    oracleImplementation 'fr.eloane.kit:kit-oracle:0.12.0'
-}
-
-tasks.register('oracle', JavaExec) {
-    group = 'ab3d'
-    description = 'Run the original game on the virtual A1200: -PappArgs="<frames> <png dir>", or -Poracle=PlayerTrace'
-    classpath = sourceSets.oracle.runtimeClasspath
-    mainClass = "ab3d.oracle.${project.findProperty('oracle') ?: 'OriginalGame'}"
-    if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
-}
-
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
@@ -65,8 +36,7 @@ java {
 
 application {
     mainClass = 'ab3d.Ab3dGame'
-    // Les disquettes sont trouvées par le lanceur d'amiga-port-kit ; l'arbre des
-    // sources (../sources/ab3d-rtg) ne sert qu'aux vérifications de développement.
+    // Les disquettes sont trouvées par le lanceur d'amiga-port-kit.
 }
 
 tasks.named('run') {
@@ -81,83 +51,6 @@ tasks.named('run') {
     if (project.hasProperty('appArgs')) {
         args project.appArgs.split(' ')
     }
-}
-
-// Standalone entry point for the offline inspection tools
-tasks.register('dump', JavaExec) {
-    group = 'ab3d'
-    description = 'Dump level / palette / texture information from the original data files'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.DumpTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) {
-        args project.appArgs.split(' ')
-    }
-}
-
-tasks.register('frames', JavaExec) {
-    group = 'ab3d'
-    description = 'Render frames to PNG without opening a window'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.RenderTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) {
-        args project.appArgs.split(' ')
-    }
-}
-
-tasks.register('map', JavaExec) {
-    group = 'ab3d'
-    description = 'Draw a top-down map of a level'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.MapTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) {
-        args project.appArgs.split(' ')
-    }
-}
-
-tasks.register('textures', JavaExec) {
-    group = 'ab3d'
-    description = 'Dump the wall texture strip pools and shade palettes to PNG'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.TextureTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) {
-        args project.appArgs.split(' ')
-    }
-}
-
-tasks.register('printCp') {
-    dependsOn 'toolsClasses'
-    doLast { println sourceSets.tools.runtimeClasspath.asPath }
-}
-
-tasks.register('surfaces', JavaExec) {
-    group = 'ab3d'
-    description = 'List the surface records of a level'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.SurfaceTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
-}
-
-tasks.register('objects', JavaExec) {
-    group = 'ab3d'
-    description = 'List a level objects, their graphic slot, frame and sprite size'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = 'ab3d.tools.ObjectTool'
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
-}
-
-tasks.register('tool', JavaExec) {
-    group = 'ab3d'
-    description = 'Run one of the ab3d.tools check programs: -Ptool=KeyCheck'
-    classpath = sourceSets.tools.runtimeClasspath
-    mainClass = "ab3d.tools.${project.findProperty('tool') ?: 'DumpTool'}"
-    systemProperty 'ab3d.root', System.getProperty('ab3d.root') ?: '../sources/ab3d-rtg'
-    if (project.hasProperty('appArgs')) { args project.appArgs.split(' ') }
 }
 
 // ---------------------------------------------------------------------------
@@ -228,9 +121,4 @@ tasks.register('jpackage', Exec) {
         '--main-class', 'ab3d.Ab3dGame',
         '--dest', out.absolutePath,
         '--java-options', '-Xmx1g'
-}
-
-tasks.register('printOracleCp') {
-    dependsOn 'oracleClasses'
-    doLast { println sourceSets.oracle.runtimeClasspath.asPath }
 }

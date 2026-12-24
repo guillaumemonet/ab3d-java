@@ -129,7 +129,7 @@ public final class ObjectHandler {
         // The three pools of twenty -- the player's shots, the enemies' shots,
         // and OtherNastyData where the trees sow eyeballs -- are not walked
         // apart. They are records of this same list, straight after the placed
-        // objects in every one of the sixteen levels (PoolProbe), so this loop
+        // objects in every one of the sixteen levels, so this loop
         // reaches them as the original's does. A shot runs because its spawn
         // sets worry and nothing clears it. Walking the pools a second time, as
         // this port once did, flew every shot at twice its speed.

@@ -145,15 +145,6 @@ processeur).
 `HdView`, dans `ab3d.engine`, calcule la vue en mode étendu à partir de la même géométrie que le rendu d'origine ;
 en mode ORIGINAL, ce sont les routines d'origine qui dessinent.
 
-Le reste du dépôt n'est pas livré avec le jeu :
-
-- `src/tools/java` : programmes de vérification, sans fenêtre (`./gradlew tool -Ptool=<Nom>`), qui comparent le
-  portage aux sources et rejouent les seize niveaux ;
-- `src/oracle/java` : outils de développement qui font tourner le jeu d'origine pour comparer son comportement à
-  celui du portage ;
-- `docs/` : [notes techniques](docs/NOTES.md), [audit](docs/AUDIT.md) des écarts avec l'original,
-  [plan](docs/PLAN.md) de travail.
-
 Les tables du jeu (fiches des armes, animations, touches, noms des niveaux, palettes…) ne sont pas recopiées
 dans le dépôt : elles sont lues dans le programme de la disquette du joueur.
 
