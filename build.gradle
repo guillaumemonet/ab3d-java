@@ -9,13 +9,9 @@ repositories {
     mavenCentral()
 }
 
-ext.jmeVersion = '3.7.0-stable'
-
 dependencies {
-    implementation "org.jmonkeyengine:jme3-core:${jmeVersion}"
-    implementation "org.jmonkeyengine:jme3-desktop:${jmeVersion}"
-    implementation "org.jmonkeyengine:jme3-lwjgl3:${jmeVersion}"
-
+    // fenêtre du kit (LWJGL) : image calée sur l'écran, plein écran, rendus, clavier
+    implementation 'fr.eloane.kit:kit-display-desktop:0.12.0'
     // amiga-port-kit (includeBuild) : lanceur, recherche et import des disquettes, lecture
     // des IPF de la SPS, volume en mémoire
     implementation 'fr.eloane.kit:kit-launcher-desktop:0.12.0'

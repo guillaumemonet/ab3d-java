@@ -7,8 +7,8 @@ d'origine**. Le dépôt ne contient aucune donnée du jeu.
 
 Le moteur suit routine par routine le code source que Team17 a publié en 1997 (voir
 [Origine des sources](#origine-des-sources)) : même logique de jeu, mêmes calculs entiers, même ordre de dessin.
-L'image est calculée par le moteur lui-même ; [jMonkeyEngine](https://jmonkeyengine.org/) ne sert qu'à ouvrir la
-fenêtre, lire le clavier, afficher cette image et jouer le son.
+L'image est calculée par le moteur lui-même ; la fenêtre d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+(LWJGL) l'affiche, calée sur l'écran à 50 images par seconde, et lit le clavier.
 
 ## Captures d'écran
 
@@ -51,15 +51,16 @@ dans le programme de la disquette 1, aux places notées dans `src/main/resources
 ./gradlew jpackage                 # application autonome dans build/dist/ (-Ppackage=msi, deb ou dmg : installeur)
 ```
 
-Java 17 ou plus récent. L'écran de démarrage, la lecture des disquettes et l'import viennent
-d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit).
+Java 21. L'écran de démarrage, la lecture des disquettes, l'import et la fenêtre viennent
+d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit). Dans la fenêtre : **F11** (ou Alt+Entrée)
+pour le plein écran, **F12** pour changer de rendu (net, lissé, scanlines, CRT).
 
 Options de lancement :
 
 | Option | Effet |
 |---|---|
 | `-Dab3d.res=N` (1 à 12) | finesse de la vue : 1 donne l'image d'origine (96×80), 6 le mode étendu par défaut (576×480) |
-| `-Dab3d.pace=N` (1 à 15) | cinquantièmes de seconde entre deux mises à jour du monde (3 par défaut) |
+| `-Dab3d.pace=N` (1 à 15) | cinquantièmes de seconde entre deux passages de la boucle du jeu (3 par défaut) |
 
 ## Manuel
 
@@ -140,11 +141,11 @@ processeur).
 
 | Paquet | Contenu | Sources d'origine correspondantes |
 |---|---|---|
-| `ab3d` | `Ab3dGame` : boucle principale, interruption des cinquantièmes de seconde, fenêtre | `jg.s`, `plr1control.s` |
+| `ab3d` | `Ab3dGame` : boucle principale, interruption des cinquantièmes de seconde, branchement sur la fenêtre du kit | `jg.s`, `plr1control.s` |
 | `ab3d.data` | lecture des disquettes et des données : niveaux (`Level`, `Zone`, `FloorLine`, `ZoneGraph`), textures, sprites, modèles 3D, sons, modules, menus, tables du programme | `loadlevel.s`, `loadfromdisk.s`, `wallchunk.s`, `controlloop.s`, `defs.s` |
 | `ab3d.engine` | le moteur : rendu (`WallDraw`, `FloorDraw`, `BitMapObj`, `PolyObj`, `PointRotation`, `OrderZones`), déplacement et collisions (`MoveObject`, `Collision`), objets et ennemis (`ObjectHandler`, `Enemy`, `AlienControl`, `Robot`, `Bullets`, `PlayerShot`), portes, ascenseurs, interrupteurs, lumières, son | `objectmove`, `orderzones`, `aliencontrol.s`, `normalalien.s`, `robot.s`, `halfworm.s`, `tree.s`, `bigredthing.s`, `playershoot.s`, `anims`, le fichier de rendu inclus par `jg.s` |
 | `ab3d.game` | le joueur et la partie : `Player` (contrôles, élan), `Shell` et `OptionScreen` (menu), `Password`, `Hud` (bandeau), `ModPlayer` (musique) | `plr1control.s`, `controlloop.s`, `titlecop.s`, `jg.s` |
-| `ab3d.render` | conversion de l'image du moteur vers l'écran | `chunkyconvert.s` |
+| `ab3d.render` | conversion de l'image du moteur | `chunkyconvert.s` |
 
 `HdView`, dans `ab3d.engine`, calcule la vue en mode étendu à partir de la même géométrie que le rendu d'origine ;
 en mode ORIGINAL, ce sont les routines d'origine qui dessinent.

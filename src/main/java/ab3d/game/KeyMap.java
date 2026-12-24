@@ -1,6 +1,6 @@
 package ab3d.game;
 
-import com.jme3.input.KeyInput;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * {@code KeyMap}: a byte per Amiga raw key, set while the key is down.
@@ -8,7 +8,7 @@ import com.jme3.input.KeyInput;
  * The game reads the keyboard through this and nothing else --
  * a key's configured raw code indexes the bytes and one is tested -- so the configured bindings
  * are raw key codes and every routine that wants a key indexes the same array.
- * Keeping that shape here rather than binding named actions to jME keys is what
+ * Keeping that shape here rather than binding named actions to window keys is what
  * lets {@code CHANGECONTROLS} mean anything: rebinding writes a number into
  * {@code CONTROLBUFFER}, and the number is only useful if the key state is
  * indexed the same way.
@@ -25,55 +25,55 @@ public final class KeyMap {
     private final boolean[] down = new boolean[SIZE];
 
     /**
-     * jME key code to Amiga raw key.
+     * GLFW key code to Amiga raw key.
      *
-     * The two are unrelated numberings -- jME's are the keyboard's own scan
-     * codes -- so the crossing is written out. Anything not here simply never
+     * The two are unrelated numberings -- GLFW names the keys by where they sit
+     * on a US keyboard, whatever the layout -- so the crossing is written out. Anything not here simply never
      * reaches the game, which is the same as a key the Amiga had no code for.
      */
     private static final int[][] CROSSING = {
-        {KeyInput.KEY_GRAVE, 0x00},
-        {KeyInput.KEY_1, 0x01}, {KeyInput.KEY_2, 0x02}, {KeyInput.KEY_3, 0x03},
-        {KeyInput.KEY_4, 0x04}, {KeyInput.KEY_5, 0x05}, {KeyInput.KEY_6, 0x06},
-        {KeyInput.KEY_7, 0x07}, {KeyInput.KEY_8, 0x08}, {KeyInput.KEY_9, 0x09},
-        {KeyInput.KEY_0, 0x0a}, {KeyInput.KEY_MINUS, 0x0b},
-        {KeyInput.KEY_EQUALS, 0x0c}, {KeyInput.KEY_BACKSLASH, 0x0d},
-        {KeyInput.KEY_Q, 0x10}, {KeyInput.KEY_W, 0x11}, {KeyInput.KEY_E, 0x12},
-        {KeyInput.KEY_R, 0x13}, {KeyInput.KEY_T, 0x14}, {KeyInput.KEY_Y, 0x15},
-        {KeyInput.KEY_U, 0x16}, {KeyInput.KEY_I, 0x17}, {KeyInput.KEY_O, 0x18},
-        {KeyInput.KEY_P, 0x19}, {KeyInput.KEY_LBRACKET, 0x1a},
-        {KeyInput.KEY_RBRACKET, 0x1b},
-        {KeyInput.KEY_NUMPAD1, 0x1d}, {KeyInput.KEY_NUMPAD2, 0x1e},
-        {KeyInput.KEY_NUMPAD3, 0x1f},
-        {KeyInput.KEY_A, 0x20}, {KeyInput.KEY_S, 0x21}, {KeyInput.KEY_D, 0x22},
-        {KeyInput.KEY_F, 0x23}, {KeyInput.KEY_G, 0x24}, {KeyInput.KEY_H, 0x25},
-        {KeyInput.KEY_J, 0x26}, {KeyInput.KEY_K, 0x27}, {KeyInput.KEY_L, 0x28},
-        {KeyInput.KEY_SEMICOLON, 0x29}, {KeyInput.KEY_APOSTROPHE, 0x2a},
-        {KeyInput.KEY_NUMPAD4, 0x2d}, {KeyInput.KEY_NUMPAD5, 0x2e},
-        {KeyInput.KEY_NUMPAD6, 0x2f},
-        {KeyInput.KEY_Z, 0x31}, {KeyInput.KEY_X, 0x32}, {KeyInput.KEY_C, 0x33},
-        {KeyInput.KEY_V, 0x34}, {KeyInput.KEY_B, 0x35}, {KeyInput.KEY_N, 0x36},
-        {KeyInput.KEY_M, 0x37}, {KeyInput.KEY_COMMA, 0x38},
-        {KeyInput.KEY_PERIOD, 0x39}, {KeyInput.KEY_SLASH, 0x3a},
-        {KeyInput.KEY_NUMPAD7, 0x3d}, {KeyInput.KEY_NUMPAD8, 0x3e},
-        {KeyInput.KEY_NUMPAD9, 0x3f},
-        {KeyInput.KEY_SPACE, 0x40}, {KeyInput.KEY_BACK, 0x41},
-        {KeyInput.KEY_TAB, 0x42}, {KeyInput.KEY_NUMPADENTER, 0x43},
-        {KeyInput.KEY_RETURN, 0x44}, {KeyInput.KEY_ESCAPE, 0x45},
-        {KeyInput.KEY_DELETE, 0x46}, {KeyInput.KEY_SUBTRACT, 0x4a},
-        {KeyInput.KEY_UP, 0x4c}, {KeyInput.KEY_DOWN, 0x4d},
-        {KeyInput.KEY_RIGHT, 0x4e}, {KeyInput.KEY_LEFT, 0x4f},
-        {KeyInput.KEY_F1, 0x50}, {KeyInput.KEY_F2, 0x51}, {KeyInput.KEY_F3, 0x52},
-        {KeyInput.KEY_F4, 0x53}, {KeyInput.KEY_F5, 0x54}, {KeyInput.KEY_F6, 0x55},
-        {KeyInput.KEY_F7, 0x56}, {KeyInput.KEY_F8, 0x57}, {KeyInput.KEY_F9, 0x58},
-        {KeyInput.KEY_F10, 0x59},
-        {KeyInput.KEY_DIVIDE, 0x5c}, {KeyInput.KEY_MULTIPLY, 0x5d},
-        {KeyInput.KEY_ADD, 0x5e},
-        {KeyInput.KEY_LSHIFT, 0x60}, {KeyInput.KEY_RSHIFT, 0x61},
-        {KeyInput.KEY_CAPITAL, 0x62}, {KeyInput.KEY_LCONTROL, 0x63},
-        {KeyInput.KEY_RCONTROL, 0x63},
-        {KeyInput.KEY_LMENU, 0x64}, {KeyInput.KEY_RMENU, 0x65},
-        {KeyInput.KEY_LMETA, 0x66}, {KeyInput.KEY_RMETA, 0x67},
+        {GLFW.GLFW_KEY_GRAVE_ACCENT, 0x00},
+        {GLFW.GLFW_KEY_1, 0x01}, {GLFW.GLFW_KEY_2, 0x02}, {GLFW.GLFW_KEY_3, 0x03},
+        {GLFW.GLFW_KEY_4, 0x04}, {GLFW.GLFW_KEY_5, 0x05}, {GLFW.GLFW_KEY_6, 0x06},
+        {GLFW.GLFW_KEY_7, 0x07}, {GLFW.GLFW_KEY_8, 0x08}, {GLFW.GLFW_KEY_9, 0x09},
+        {GLFW.GLFW_KEY_0, 0x0a}, {GLFW.GLFW_KEY_MINUS, 0x0b},
+        {GLFW.GLFW_KEY_EQUAL, 0x0c}, {GLFW.GLFW_KEY_BACKSLASH, 0x0d},
+        {GLFW.GLFW_KEY_Q, 0x10}, {GLFW.GLFW_KEY_W, 0x11}, {GLFW.GLFW_KEY_E, 0x12},
+        {GLFW.GLFW_KEY_R, 0x13}, {GLFW.GLFW_KEY_T, 0x14}, {GLFW.GLFW_KEY_Y, 0x15},
+        {GLFW.GLFW_KEY_U, 0x16}, {GLFW.GLFW_KEY_I, 0x17}, {GLFW.GLFW_KEY_O, 0x18},
+        {GLFW.GLFW_KEY_P, 0x19}, {GLFW.GLFW_KEY_LEFT_BRACKET, 0x1a},
+        {GLFW.GLFW_KEY_RIGHT_BRACKET, 0x1b},
+        {GLFW.GLFW_KEY_KP_1, 0x1d}, {GLFW.GLFW_KEY_KP_2, 0x1e},
+        {GLFW.GLFW_KEY_KP_3, 0x1f},
+        {GLFW.GLFW_KEY_A, 0x20}, {GLFW.GLFW_KEY_S, 0x21}, {GLFW.GLFW_KEY_D, 0x22},
+        {GLFW.GLFW_KEY_F, 0x23}, {GLFW.GLFW_KEY_G, 0x24}, {GLFW.GLFW_KEY_H, 0x25},
+        {GLFW.GLFW_KEY_J, 0x26}, {GLFW.GLFW_KEY_K, 0x27}, {GLFW.GLFW_KEY_L, 0x28},
+        {GLFW.GLFW_KEY_SEMICOLON, 0x29}, {GLFW.GLFW_KEY_APOSTROPHE, 0x2a},
+        {GLFW.GLFW_KEY_KP_4, 0x2d}, {GLFW.GLFW_KEY_KP_5, 0x2e},
+        {GLFW.GLFW_KEY_KP_6, 0x2f},
+        {GLFW.GLFW_KEY_Z, 0x31}, {GLFW.GLFW_KEY_X, 0x32}, {GLFW.GLFW_KEY_C, 0x33},
+        {GLFW.GLFW_KEY_V, 0x34}, {GLFW.GLFW_KEY_B, 0x35}, {GLFW.GLFW_KEY_N, 0x36},
+        {GLFW.GLFW_KEY_M, 0x37}, {GLFW.GLFW_KEY_COMMA, 0x38},
+        {GLFW.GLFW_KEY_PERIOD, 0x39}, {GLFW.GLFW_KEY_SLASH, 0x3a},
+        {GLFW.GLFW_KEY_KP_7, 0x3d}, {GLFW.GLFW_KEY_KP_8, 0x3e},
+        {GLFW.GLFW_KEY_KP_9, 0x3f},
+        {GLFW.GLFW_KEY_SPACE, 0x40}, {GLFW.GLFW_KEY_BACKSPACE, 0x41},
+        {GLFW.GLFW_KEY_TAB, 0x42}, {GLFW.GLFW_KEY_KP_ENTER, 0x43},
+        {GLFW.GLFW_KEY_ENTER, 0x44}, {GLFW.GLFW_KEY_ESCAPE, 0x45},
+        {GLFW.GLFW_KEY_DELETE, 0x46}, {GLFW.GLFW_KEY_KP_SUBTRACT, 0x4a},
+        {GLFW.GLFW_KEY_UP, 0x4c}, {GLFW.GLFW_KEY_DOWN, 0x4d},
+        {GLFW.GLFW_KEY_RIGHT, 0x4e}, {GLFW.GLFW_KEY_LEFT, 0x4f},
+        {GLFW.GLFW_KEY_F1, 0x50}, {GLFW.GLFW_KEY_F2, 0x51}, {GLFW.GLFW_KEY_F3, 0x52},
+        {GLFW.GLFW_KEY_F4, 0x53}, {GLFW.GLFW_KEY_F5, 0x54}, {GLFW.GLFW_KEY_F6, 0x55},
+        {GLFW.GLFW_KEY_F7, 0x56}, {GLFW.GLFW_KEY_F8, 0x57}, {GLFW.GLFW_KEY_F9, 0x58},
+        {GLFW.GLFW_KEY_F10, 0x59},
+        {GLFW.GLFW_KEY_KP_DIVIDE, 0x5c}, {GLFW.GLFW_KEY_KP_MULTIPLY, 0x5d},
+        {GLFW.GLFW_KEY_KP_ADD, 0x5e},
+        {GLFW.GLFW_KEY_LEFT_SHIFT, 0x60}, {GLFW.GLFW_KEY_RIGHT_SHIFT, 0x61},
+        {GLFW.GLFW_KEY_CAPS_LOCK, 0x62}, {GLFW.GLFW_KEY_LEFT_CONTROL, 0x63},
+        {GLFW.GLFW_KEY_RIGHT_CONTROL, 0x63},
+        {GLFW.GLFW_KEY_LEFT_ALT, 0x64}, {GLFW.GLFW_KEY_RIGHT_ALT, 0x65},
+        {GLFW.GLFW_KEY_LEFT_SUPER, 0x66}, {GLFW.GLFW_KEY_RIGHT_SUPER, 0x67},
     };
 
     private static final int[] TO_RAW = buildToRaw();
@@ -91,13 +91,13 @@ public final class KeyMap {
         return out;
     }
 
-    /** The raw key a jME key code stands for, or -1. */
-    public static int raw(int jmeCode) {
-        return jmeCode >= 0 && jmeCode < TO_RAW.length ? TO_RAW[jmeCode] : -1;
+    /** The raw key a GLFW key code stands for, or -1. */
+    public static int raw(int key) {
+        return key >= 0 && key < TO_RAW.length ? TO_RAW[key] : -1;
     }
 
-    public void set(int jmeCode, boolean pressed) {
-        int r = raw(jmeCode);
+    public void set(int key, boolean pressed) {
+        int r = raw(key);
         if (r >= 0 && r < SIZE) {
             down[r] = pressed;
         }

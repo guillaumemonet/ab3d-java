@@ -7,8 +7,8 @@ The repository contains no game data.
 
 The engine follows, routine by routine, the source code Team17 released in 1997 (see
 [Origin of the sources](#origin-of-the-sources)): the same game logic, the same integer arithmetic, the same
-drawing order. The picture is computed by the engine itself; [jMonkeyEngine](https://jmonkeyengine.org/) is only
-used to open the window, read the keyboard, show that picture and play the sound.
+drawing order. The picture is computed by the engine itself; the [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
+window (LWJGL) shows it, in step with the screen at 50 frames a second, and reads the keyboard.
 
 ## Screenshots
 
@@ -50,15 +50,16 @@ textures and title screen; the rest (palettes, font, 3D models, weapon tables…
 ./gradlew jpackage                 # standalone application in build/dist/ (-Ppackage=msi, deb or dmg: installer)
 ```
 
-Java 17 or later. The start-up screen, disk reading and import come from
-[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit).
+Java 21. The start-up screen, disk reading, import and the window come from
+[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit). In the window: **F11** (or Alt+Enter) for
+full screen, **F12** to change the rendering (sharp, smooth, scanlines, CRT).
 
 Launch options:
 
 | Option | Effect |
 |---|---|
 | `-Dab3d.res=N` (1 to 12) | view detail: 1 gives the original picture (96×80), 6 the default extended mode (576×480) |
-| `-Dab3d.pace=N` (1 to 15) | fiftieths of a second between two world updates (3 by default) |
+| `-Dab3d.pace=N` (1 to 15) | fiftieths of a second between two passes of the game loop (3 by default) |
 
 ## Manual
 
@@ -139,7 +140,7 @@ emulation).
 
 | Package | Contents | Matching original sources |
 |---|---|---|
-| `ab3d` | `Ab3dGame`: main loop, the fiftieth-of-a-second interrupt, window | `jg.s`, `plr1control.s` |
+| `ab3d` | `Ab3dGame`: main loop, the fiftieth-of-a-second interrupt, hook-up to the kit's window | `jg.s`, `plr1control.s` |
 | `ab3d.data` | reading the disks and the data: levels (`Level`, `Zone`, `FloorLine`, `ZoneGraph`), textures, sprites, 3D models, sounds, modules, menus, program tables | `loadlevel.s`, `loadfromdisk.s`, `wallchunk.s`, `controlloop.s`, `defs.s` |
 | `ab3d.engine` | the engine: drawing (`WallDraw`, `FloorDraw`, `BitMapObj`, `PolyObj`, `PointRotation`, `OrderZones`), movement and collision (`MoveObject`, `Collision`), objects and enemies (`ObjectHandler`, `Enemy`, `AlienControl`, `Robot`, `Bullets`, `PlayerShot`), doors, lifts, switches, lights, sound | `objectmove`, `orderzones`, `aliencontrol.s`, `normalalien.s`, `robot.s`, `halfworm.s`, `tree.s`, `bigredthing.s`, `playershoot.s`, `anims`, the drawing file included by `jg.s` |
 | `ab3d.game` | the player and the game: `Player` (controls, momentum), `Shell` and `OptionScreen` (menu), `Password`, `Hud` (panel), `ModPlayer` (music) | `plr1control.s`, `controlloop.s`, `titlecop.s`, `jg.s` |

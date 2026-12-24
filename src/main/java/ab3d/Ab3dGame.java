@@ -19,45 +19,27 @@ import ab3d.engine.Engine;
 import ab3d.render.Framebuffer;
 import ab3d.render.PortalRenderer;
 
-import com.jme3.app.SimpleApplication;
-import com.jme3.font.BitmapText;
 import ab3d.game.GpuCheck;
-import com.jme3.input.KeyInput;
-import com.jme3.input.RawInputListener;
-import com.jme3.input.event.JoyAxisEvent;
-import com.jme3.input.event.JoyButtonEvent;
-import com.jme3.input.event.KeyInputEvent;
-import com.jme3.input.event.MouseButtonEvent;
-import com.jme3.input.event.MouseMotionEvent;
-import com.jme3.input.event.TouchEvent;
-import com.jme3.system.AppSettings;
-import com.jme3.texture.Image;
-import com.jme3.texture.Texture;
-import com.jme3.texture.Texture2D;
-import com.jme3.texture.image.ColorSpace;
-import com.jme3.ui.Picture;
-import com.jme3.util.BufferUtils;
+import fr.eloane.kit.display.Frame;
+import fr.eloane.kit.display.Geometry;
+import fr.eloane.kit.display.Pad;
+import fr.eloane.kit.display.desktop.KitWindow;
 
-import java.nio.ByteBuffer;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * Alien Breed 3D, rendered by the original software rasterizer logic and put on
- * screen through jMonkeyEngine.
+ * screen in the kit's window (LWJGL).
  *
- * jME's job here is deliberately small: open a window, own the input, and blit
- * one texture. Everything inside the view is computed on the CPU.
+ * The window's job is deliberately small: it calls {@link #step} fifty times a
+ * second, in time with the screen, hands over the keys, and shows the picture
+ * {@link #frame} returns. Everything inside the picture is computed on the CPU.
  *
  * How fine the view is drawn follows {@code -Dab3d.res=N}: the original's is
  * ninety-six by eighty, and N multiplies both without touching the field of
  * view. One is the original picture, pixel for pixel.
  */
-public final class Ab3dGame extends SimpleApplication
-        implements RawInputListener {
+public final class Ab3dGame implements fr.eloane.kit.display.Game {
 
-    /** Roughly how wide the window should be, before rounding to a whole scale. */
-    private static final int TARGET_WINDOW_WIDTH = 1152;
     /**
      * The screen the original describes, read off three independent places.
      *
@@ -78,26 +60,6 @@ public final class Ab3dGame extends SimpleApplication
     private static final int VIEW_LEFT = 64;
     private static final int VIEW_WIDTH = 192;
     /**
-     * The key code for each letter, A to Z.
-     *
-     * jME's codes are the keyboard's own scan codes, which run along the rows
-     * rather than through the alphabet, so the letters are named one by one
-     * instead of counted from {@code KEY_A}.
-     */
-    private static final int[] LETTER_KEYS = {
-        KeyInput.KEY_A, KeyInput.KEY_B, KeyInput.KEY_C, KeyInput.KEY_D,
-        KeyInput.KEY_E, KeyInput.KEY_F, KeyInput.KEY_G, KeyInput.KEY_H,
-        KeyInput.KEY_I, KeyInput.KEY_J, KeyInput.KEY_K, KeyInput.KEY_L,
-        KeyInput.KEY_M, KeyInput.KEY_N, KeyInput.KEY_O, KeyInput.KEY_P,
-        KeyInput.KEY_Q, KeyInput.KEY_R, KeyInput.KEY_S, KeyInput.KEY_T,
-        KeyInput.KEY_U, KeyInput.KEY_V, KeyInput.KEY_W, KeyInput.KEY_X,
-        KeyInput.KEY_Y, KeyInput.KEY_Z,
-    };
-    /** Height of the debug line drawn under everything else. */
-    private static final int STATUS_HEIGHT = 24;
-
-
-    /**
      * {@code -Dab3d.res=N}: how many times finer than the original's ninety-six
      * by eighty the view is drawn when the menu says EXTENDED. The window shows
      * each of the original's pixels as a block of six, so six gives every pixel
@@ -117,10 +79,6 @@ public final class Ab3dGame extends SimpleApplication
             Math.max(1, Math.min(15, Integer.getInteger("ab3d.pace", 3)));
     /** How much finer the picture sent to the card is than the PAL screen. */
     private static final int FINE = (RESOLUTION + 1) / 2;
-
-    private static int displayScale(int viewWidth) {
-        return Math.max(1, TARGET_WINDOW_WIDTH / viewWidth);
-    }
 
     /** The composite screen: the view and its borders, the status panel below. */
     private byte[] screen;
@@ -176,16 +134,14 @@ public final class Ab3dGame extends SimpleApplication
     private SineTable sine;
     private Framebuffer framebuffer;
 
-    private ByteBuffer imageBuffer;
-    private Image image;
-    private Texture2D texture;
-    private Picture picture;
+    /** The picture shown, {@code 0xRRGGBB}, the PAL screen made {@link #FINE} times finer. */
+    private final int[] picture = new int[SCREEN_WIDTH * FINE * SCREEN_HEIGHT * FINE];
+    private final Frame shown = new Frame(picture, SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE);
+    /** A step has run since the picture was last made. */
+    private boolean stale = true;
     /** The view in twelve-bit colour, when it has to be gathered from elsewhere. */
     private final short[] plainView =
             new short[EngineState.VIEW_COLUMNS * EngineState.VIEW_ROWS];
-    /** One row of the picture, as it goes to the card. */
-    private final byte[] line = new byte[SCREEN_WIDTH * FINE * 4];
-    private BitmapText hud;
 
     /** {@code KeyMap}: which raw keys are down. */
     private final KeyMap keys = new KeyMap();
@@ -208,31 +164,21 @@ public final class Ab3dGame extends SimpleApplication
      * Says which card the window is on, and asks before carrying on with an
      * integrated one when the machine has another -- see {@link GpuCheck}.
      */
-    private void checkGpu() {
-        String gl;
-        try {
-            gl = org.lwjgl.opengl.GL11.glGetString(org.lwjgl.opengl.GL11.GL_RENDERER);
-        } catch (Throwable t) {
-            gl = "inconnu (" + t.getClass().getSimpleName() + ")";
-        }
+    private static void checkGpu(KitWindow window) {
+        String gl = window.gpu() == null ? "inconnu" : window.gpu().renderer();
         java.util.List<String> cards = GpuCheck.adapters();
         String warn = GpuCheck.report(gl, cards);
         if (warn == null) {
             return;
         }
-        BitmapText red = new BitmapText(guiFont);
-        red.setSize(16);
-        red.setColor(com.jme3.math.ColorRGBA.Red);
-        red.setText(warn + '\n' + GpuCheck.FIX);
-        red.setLocalTranslation(6, settings.getHeight() - 6, 1);
-        guiNode.attachChild(red);
+        System.err.println(warn + '\n' + GpuCheck.FIX);
         // -Dab3d.gpu=ok: the warning stays, the question is not asked -- for a
         // run nobody is watching, or a player who has heard it already
         if (!"ok".equals(System.getProperty("ab3d.gpu"))
                 && cards.stream().anyMatch(c -> !GpuCheck.looksIntegrated(c))) {
-            // Asked on Swing's own thread, not this one. Blocking the GL thread
-            // on a modal dialog stops the game window answering Windows, which
-            // then calls it hung -- and closing it kills the process outright.
+            // Asked on Swing's own thread, not this one. Blocking the window's
+            // thread on a modal dialog stops it answering Windows, which then
+            // calls it hung -- and closing it kills the process outright.
             String text = String.join("\n", warn, "", GpuCheck.FIX, "",
                                       "Continuer quand meme sur la carte integree ?");
             javax.swing.SwingUtilities.invokeLater(() -> {
@@ -246,7 +192,7 @@ public final class Ab3dGame extends SimpleApplication
                 Object v = pane.getValue();
                 if (!(v instanceof Integer i) || i != javax.swing.JOptionPane.YES_OPTION) {
                     System.err.println("Arret a la demande : " + GpuCheck.FIX);
-                    stop();
+                    System.exit(0);
                 }
             });
         }
@@ -273,25 +219,21 @@ public final class Ab3dGame extends SimpleApplication
         if (args.length > 0) {
             app.levelName = args[0];
         }
-
-        int scale = displayScale(SCREEN_WIDTH);
-
-        AppSettings settings = new AppSettings(true);
-        settings.setTitle("Alien Breed 3D - Java / jMonkeyEngine");
-        settings.setResolution(SCREEN_WIDTH * scale,
-                               SCREEN_HEIGHT * scale + STATUS_HEIGHT);
-        settings.setResizable(true);
-        settings.setVSync(true);
-        app.setSettings(settings);
-        app.setShowSettings(false);
-        app.setDisplayStatView(false);
-        app.setDisplayFps(false);
-        app.start();
+        // the PAL screen, FINE picture pixels to each of the Amiga's
+        KitWindow window = KitWindow.open("Alien Breed 3D", "ab3d",
+                new Geometry(SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE, FINE));
+        checkGpu(window);
+        app.init();
+        // Every key goes into KeyMap, and the bindings decide what each one
+        // does -- which is the original's own arrangement, and the only one in
+        // which CHANGECONTROLS can mean anything.
+        window.onKey((key, scancode, pressed, mods) -> app.onKey(key, pressed));
+        window.run(app);
+        app.close();
+        window.close();
     }
 
-    @Override
-    public void simpleInitApp() {
-        checkGpu();
+    private void init() {
         framebuffer = new Framebuffer(FINE);
         try {
             GameData game = GameData.fromSystemProperty();
@@ -322,74 +264,27 @@ public final class Ab3dGame extends SimpleApplication
             throw new RuntimeException("Les données du jeu n'ont pas pu être lues "
                     + "sur les disquettes.", e);
         }
-
-        flyCam.setEnabled(false);
-        inputManager.setCursorVisible(true);
-
         screen = new byte[SCREEN_WIDTH * SCREEN_HEIGHT * 4];
-        imageBuffer = BufferUtils.createByteBuffer(screen.length * FINE * FINE);
-        image = new Image(Image.Format.RGBA8, SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE,
-                imageBuffer, ColorSpace.sRGB);
-
-        texture = new Texture2D(image);
-        picture = new Picture("ab3d-view");
-        picture.setTexture(assetManager, texture, false);
-        fitPicture(settings.getWidth(), settings.getHeight());
-        guiNode.attachChild(picture);
-
-        hud = new BitmapText(guiFont);
-        hud.setSize(14);
-        hud.setLocalTranslation(6, STATUS_HEIGHT - 6, 0);
-        guiNode.attachChild(hud);
-
-        // Every key goes into KeyMap, and the bindings decide what each one
-        // does -- which is the original's own arrangement, and the only one in
-        // which CHANGECONTROLS can mean anything.
-        inputManager.addRawInputListener(this);
     }
 
     @Override
-    public void reshape(int width, int height) {
-        super.reshape(width, height);
-        if (picture != null) {
-            fitPicture(width, height);
+    public void close() {
+        if (noise != null) {
+            noise.close();
         }
     }
 
-    /**
-     * Makes the picture as large as the window allows, in its own proportions,
-     * centred over the status line.
-     *
-     * At a whole multiple every pixel keeps its hard edges. In
-     * between, some would come out wider than others, so those are smoothed.
-     */
-    private void fitPicture(int width, int height) {
-        float scale = Math.max(0.1f, Math.min(width / (float) SCREEN_WIDTH,
-                (height - STATUS_HEIGHT) / (float) SCREEN_HEIGHT));
-        int w = Math.round(SCREEN_WIDTH * scale), h = Math.round(SCREEN_HEIGHT * scale);
-        boolean whole = w % image.getWidth() == 0;
-        texture.setMagFilter(whole ? Texture.MagFilter.Nearest : Texture.MagFilter.Bilinear);
-        texture.setMinFilter(whole ? Texture.MinFilter.NearestNoMipMaps
-                                   : Texture.MinFilter.BilinearNoMipMaps);
-        picture.setWidth(w);
-        picture.setHeight(h);
-        picture.setPosition((width - w) / 2, STATUS_HEIGHT + (height - STATUS_HEIGHT - h) / 2);
-    }
-
-    @Override
-    public void onKeyEvent(KeyInputEvent e) {
-        if (e.isRepeating()) {
-            return;
-        }
-        keys.set(e.getKeyCode(), e.isPressed());
-        if (!e.isPressed()) {
+    /** A key of the window, repeats left out, on the window's own thread. */
+    private void onKey(int key, boolean pressed) {
+        keys.set(key, pressed);
+        int raw = KeyMap.raw(key);
+        if (!pressed || raw < 0) {
             return;
         }
         if (shell != null && shell.state != Shell.State.PLAY) {
-            menuKey(e.getKeyCode());
+            menuKey(raw);
             return;
         }
-        int raw = KeyMap.raw(e.getKeyCode());
         if (raw == RAW_ESC) {
             // the Escape key's byte set: MASTERQUITTING set, back to the menu, no jingle,
             // no password (endnomusic)
@@ -423,34 +318,6 @@ public final class Ab3dGame extends SimpleApplication
         }
     }
 
-    @Override
-    public void beginInput() {
-    }
-
-    @Override
-    public void endInput() {
-    }
-
-    @Override
-    public void onJoyAxisEvent(JoyAxisEvent e) {
-    }
-
-    @Override
-    public void onJoyButtonEvent(JoyButtonEvent e) {
-    }
-
-    @Override
-    public void onMouseMotionEvent(MouseMotionEvent e) {
-    }
-
-    @Override
-    public void onMouseButtonEvent(MouseButtonEvent e) {
-    }
-
-    @Override
-    public void onTouchEvent(TouchEvent e) {
-    }
-
     /**
      * {@code CHECKMENU}: up and down move without wrapping, and the fire
      * button or the space bar chooses.
@@ -459,17 +326,16 @@ public final class Ab3dGame extends SimpleApplication
      * password -- are left where the original leaves them, as separate entries
      * of {@code MENUDATA}; showing one and coming back is all that is missing.
      */
-    private void menuKey(int code) {
-        int raw = KeyMap.raw(code);
+    private void menuKey(int raw) {
 
         if (shell.waitingForKey()) {
             shell.bindKey(raw);                     // the raw code as a byte into the action's slot
             return;
         }
         if (shell.typingPassword()) {
-            switch (code) {
-                case KeyInput.KEY_RETURN, KeyInput.KEY_ESCAPE -> shell.cancelPassword();
-                case KeyInput.KEY_BACK, KeyInput.KEY_DELETE -> shell.backspace();
+            switch (raw) {
+                case RAW_RETURN, RAW_ESC -> shell.cancelPassword();
+                case RAW_BACKSPACE, RAW_DEL -> shell.backspace();
                 default -> {
                     String name = controls.name(raw).trim();
                     if (name.length() == 1) {
@@ -483,11 +349,11 @@ public final class Ab3dGame extends SimpleApplication
             }
             return;
         }
-        switch (code) {
-            case KeyInput.KEY_UP -> shell.up();
-            case KeyInput.KEY_DOWN -> shell.down();
-            case KeyInput.KEY_ESCAPE -> shell.show("ONEPLAYERMENU_TXT");
-            case KeyInput.KEY_SPACE, KeyInput.KEY_RETURN, KeyInput.KEY_NUMPADENTER -> {
+        switch (raw) {
+            case RAW_UP -> shell.up();
+            case RAW_DOWN -> shell.down();
+            case RAW_ESC -> shell.show("ONEPLAYERMENU_TXT");
+            case RAW_SPACE, RAW_RETURN, RAW_ENTER -> {
                 switch (shell.select()) {
                     case PLAY -> {
                         if (noise != null) {
@@ -586,21 +452,23 @@ public final class Ab3dGame extends SimpleApplication
         }
     }
 
-    /** The Amiga raw codes of Escape and P. */
-    private static final int RAW_ESC = 0x45, RAW_P = 0x19;
+    /** Amiga raw codes the menus and the game test directly. */
+    private static final int RAW_ESC = 0x45, RAW_P = 0x19, RAW_SPACE = 0x40, RAW_BACKSPACE = 0x41,
+            RAW_ENTER = 0x43, RAW_RETURN = 0x44, RAW_DEL = 0x46, RAW_UP = 0x4c, RAW_DOWN = 0x4d;
     /** {@code PAUSEOPTS}: the game held until P, or fire, is pressed again. */
     private boolean paused;
 
-    /** {@code hitcol}: set for the frame the player is hurt in. */
+    /**
+     * One vertical blank: the window calls this fifty times a second.
+     *
+     * {@code PLR1_keyboard_control} runs in every one, and the main loop takes
+     * a pass once {@link #PASS_TICKS} of them have built up.
+     */
     @Override
-    public void simpleUpdate(float tpf) {
+    public void step(Pad pad) {
+        stale = true;
         if (shell.state != Shell.State.PLAY) {
             shell.tick();
-            java.util.Arrays.fill(screen, (byte) 0);
-            shell.draw(screen, SCREEN_WIDTH * 4);
-            present(null, 0, 0);
-            hud.setText(shell.state == Shell.State.TITLE
-                        ? "" : "cursors to choose, space or return to select");
             return;
         }
         // TempFrames: how many vertical blanks the controls ran this frame.
@@ -609,10 +477,9 @@ public final class Ab3dGame extends SimpleApplication
         // of its own has at least one, and a door needs the player to have
         // moved in the frame the key is tapped
         if (paused) {
-            tickTime = 0;                           // the vertical blank owes nothing
-            return;
+            return;                                 // the vertical blank owes nothing
         }
-        int ticks = update(tpf);
+        int ticks = update();
 
         // PLR1_alwayskeys: the operate key counts once per press, not per frame
         boolean operate = keys.down(controls.key(Controls.Action.OPERATE));
@@ -668,9 +535,24 @@ public final class Ab3dGame extends SimpleApplication
             }
             spaceTapped = false;
         }
+    }
+
+    /** The picture to show: made again only when a step has run since the last one. */
+    @Override
+    public Frame frame() {
+        if (!stale) {
+            return shown;
+        }
+        stale = false;
+        if (shell.state != Shell.State.PLAY) {
+            java.util.Arrays.fill(screen, (byte) 0);
+            shell.draw(screen, SCREEN_WIDTH * 4);
+            present(null, 0, 0);
+            return shown;
+        }
         if (useTranscribed) {
             double[] e = eye();
-            frame.part = Math.min(1, (passTicks + tickTime) / PASS_TICKS);
+            frame.part = Math.min(1, passTicks / (double) PASS_TICKS);
             frame.sway(player.xwobble);
             frame.render(player.camera.zone, e[0], e[1], e[2], e[3]);
         } else {
@@ -689,17 +571,7 @@ public final class Ab3dGame extends SimpleApplication
             gatherView(frame.state());
             present(plainView, EngineState.VIEW_COLUMNS, EngineState.VIEW_ROWS);
         }
-
-        hud.setText(useTranscribed ? String.format(
-                "%s  zone %3d   x %5d  z %5d   angle %4d   "
-                + "zones %d  walls %d  floors %d  sprites %d",
-                level.name, player.camera.zone, player.camera.x, player.camera.z,
-                player.camera.angle, frame.zonesDrawn, frame.wallsDrawn,
-                frame.surfacesDrawn, frame.spritesDrawn)
-            : String.format(
-                "%s  zone %3d   x %5d  z %5d   angle %4d   zones %d  sprites %d  [old]",
-                level.name, player.camera.zone, player.camera.x, player.camera.z,
-                player.camera.angle, renderer.lastVisitCount, renderer.lastSpriteCount));
+        return shown;
     }
 
     /** Ticks since the last pass of the game, and whether fire went down in them. */
@@ -798,37 +670,33 @@ public final class Ab3dGame extends SimpleApplication
     }
 
     /**
-     * Sends the picture to the card: the screen made larger, with the view in
-     * the middle of it at its own resolution.
-     *
-     * jME textures start at the bottom row, the screen at the top.
+     * Makes the picture to show: the screen made finer, with the view in the
+     * middle of it at its own resolution.
      *
      * @param view twelve-bit colours in plain rows, or null for the screen alone
      */
     private void present(short[] view, int columns, int rows) {
+        int width = SCREEN_WIDTH * FINE;
         int left = VIEW_LEFT * FINE, wide = VIEW_WIDTH * FINE, tall = VIEW_HEIGHT * FINE;
-        imageBuffer.clear();
-        for (int y = SCREEN_HEIGHT * FINE - 1; y >= 0; y--) {
+        for (int y = 0, at = 0; y < SCREEN_HEIGHT * FINE; y++) {
             int from = y / FINE * SCREEN_WIDTH * 4;
-            for (int x = 0, at = 0; x < SCREEN_WIDTH; x++, from += 4) {
-                for (int i = 0; i < FINE; i++, at += 4) {
-                    System.arraycopy(screen, from, line, at, 4);
+            for (int x = 0; x < SCREEN_WIDTH; x++, from += 4) {
+                int c = (screen[from] & 0xff) << 16 | (screen[from + 1] & 0xff) << 8
+                        | screen[from + 2] & 0xff;
+                for (int i = 0; i < FINE; i++) {
+                    picture[at++] = c;
                 }
             }
             if (view != null && y < tall) {
                 int row = y * rows / tall * columns;
-                for (int x = 0, at = left * 4; x < wide; x++) {
+                int out = y * width + left;
+                for (int x = 0; x < wide; x++) {
                     int c = view[row + x * columns / wide];
-                    line[at++] = (byte) ((c >> 8 & 0xf) * 17);
-                    line[at++] = (byte) ((c >> 4 & 0xf) * 17);
-                    line[at++] = (byte) ((c & 0xf) * 17);
-                    line[at++] = (byte) 0xff;
+                    picture[out++] = (c >> 8 & 0xf) * 17 << 16 | (c >> 4 & 0xf) * 17 << 8
+                            | (c & 0xf) * 17;
                 }
             }
-            imageBuffer.put(line);
         }
-        imageBuffer.flip();
-        image.setUpdateNeeded();
     }
 
     /**
@@ -892,7 +760,7 @@ public final class Ab3dGame extends SimpleApplication
      * and the turn keys are set to two hundred and fifty-five -- a code no key
      * has, so turning simply stops rather than being tested for.
      */
-    private int update(float tpf) {
+    private int update() {
 
         int left = controls.key(Controls.Action.TURN_LEFT);
         int right = controls.key(Controls.Action.TURN_RIGHT);
@@ -906,66 +774,30 @@ public final class Ab3dGame extends SimpleApplication
         }
 
         // The keys are read in the vertical blank, fifty times a second, and
-        // the main loop takes whatever has built up: so a fast machine moves
-        // the player no faster, only more smoothly. Five ticks at most, so a
-        // stall does not come back as a lurch.
-        tickTime = Math.min(tickTime + tpf * VBLANK_HZ, MAX_TICKS);
+        // the main loop takes whatever has built up: the window calls step once
+        // for each of them.
         boolean fwd = keys.down(controls.key(Controls.Action.FORWARD));
         boolean back = keys.down(controls.key(Controls.Action.BACKWARD));
         boolean running = keys.down(controls.key(Controls.Action.RUN));
-        int ticks = 0;
-        while (tickTime >= 1f) {
-            tickTime -= 1f;
-            ticks++;
-            // where the eye was before this tick, for drawing between ticks
-            prevX = player.camera.x;
-            prevZ = player.camera.z;
-            prevAngle = player.camera.angle;
-            prevYoff = player.camera.yoff;
-            prevZone = player.camera.zone;
-            player.tick();                          // PLR1_alwayskeys
-            player.controlTick(sine, fwd, back, keys.down(left), keys.down(right),
-                               keys.down(stepLeft), keys.down(stepRight),
-                               running, noise);
-            // the move through the walls once a tick: what the original does
-            // when its main loop keeps up with the vertical blank
-            player.applyMove(sine, noise);
-        }
-        return ticks;
+        player.tick();                              // PLR1_alwayskeys
+        player.controlTick(sine, fwd, back, keys.down(left), keys.down(right),
+                           keys.down(stepLeft), keys.down(stepRight),
+                           running, noise);
+        // the move through the walls once a tick: what the original does
+        // when its main loop keeps up with the vertical blank
+        player.applyMove(sine, noise);
+        return 1;
     }
 
-    /** The eye as it stood before the last tick. */
-    private int prevX, prevZ, prevAngle, prevYoff, prevZone = -1;
-
     /**
-     * The eye to draw from: between the last two ticks, by how far into the
-     * next one this frame falls.
+     * The eye to draw from: where the last tick left it.
      *
-     * The game moves fifty times a second and the screen refreshes sixty, so
-     * drawing only where the last tick left the player shows one frame in six
-     * unmoved -- a stutter that reads as the game being slow. This is display
-     * only; everything that decides anything uses the tick positions. Across
-     * a change of room it draws the tick position itself, since a point
-     * between two rooms may lie in neither.
+     * The window keeps the steps in time with the screen, fifty to the second
+     * or a whole fraction of its rate, so there is nothing to draw between two
+     * ticks.
      */
     private double[] eye() {
         ab3d.game.Camera c = player.camera;
-        if (prevZone != c.zone) {
-            return new double[]{c.x, c.z, c.yoff, c.angle};
-        }
-        float t = Math.max(0f, Math.min(1f, tickTime));
-        int da = ((c.angle - prevAngle + 2048) & 4095) - 2048;
-        return new double[]{
-            prevX + (c.x - prevX) * t,
-            prevZ + (c.z - prevZ) * t,
-            prevYoff + (c.yoff - prevYoff) * t,
-            (prevAngle + da * t + 4096) % 4096,
-        };
+        return new double[]{c.x, c.z, c.yoff, c.angle};
     }
-
-    /** The PAL vertical blank, which {@code PLR1_keyboard_control} runs in. */
-    private static final float VBLANK_HZ = 50f;
-    private static final float MAX_TICKS = 5f;
-    /** Ticks of the vertical blank owed to the controls. */
-    private float tickTime;
 }
