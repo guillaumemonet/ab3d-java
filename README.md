@@ -167,6 +167,34 @@ included in this repository.
 Where the released sources and the game sold on disk disagree (a few tables, the credits screen), the port
 follows the game as sold, which it reads from the player's disk.
 
+## Under development
+
+This port is **always under development**, and will stay so: there will always be a bug, or a detail that does
+not match the original game.
+
+That follows from the way it is made. The game is not remade "by eye" from what shows on screen: its original
+code, written for the Amiga's processor and chips, is copied routine by routine into Java. Every routine copied
+can carry a small mistake — a sum rounded another way, a test turned round, an overflow the Amiga had and Java
+does not, a table misread — and one is enough for an enemy to take another path, a door to answer late or a
+picture to flicker. Such mistakes often show only in play, at one spot, in one sequence of events.
+
+To keep them few, the port's behaviour is regularly compared with the original game's, frame by frame and
+routine by routine, on games replayed identically: the player's movement and the doors now match the original on the runs compared, the
+enemies and the shots for the most part. But a comparison only covers what it replays: the rest of the
+game is checked only by playing it.
+
+Two cases should be told apart:
+
+- **a fault of the port**: worth reporting, so that it gets fixed;
+- **a quirk of the original game**: the port keeps it on purpose, even when it looks like a bug, because fixing
+  the game is not its aim. Such cases are flagged in the code where they are.
+  For instance: a password only ever gives back one of the guns held, explosions lose no strength with distance,
+  and the background music does not play; all of that comes from the original game.
+
+If you see something that does not look like the original game, open an *issue* giving the level, the place,
+what you were doing, what you saw and what the original game does instead; a screenshot or a short video helps a
+lot. The list of known differences is kept up to date in [What is missing](#what-is-missing).
+
 ## What is missing
 
 Two-player mode, and the big alien (`biguglyalien.s`), present in the sources but brought in by no level. The
