@@ -213,6 +213,6 @@ Le moteur est fourni à des fins de compatibilité, de préservation et d'éduca
 ## Crédits
 
 Jeu d'origine : **Team17** (1995), Andy Clitheroe et al. Sources de référence :
-[mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg). Version Java : **Guillaume Monet**,
+[mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg). Version Java : **[Guillaume Monet](https://github.com/guillaumemonet)**,
 [Eloane Studio](https://studio.eloane.fr/). Écran de démarrage et lecture des données :
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit).

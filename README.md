@@ -209,6 +209,6 @@ The engine is provided for compatibility, preservation and educational purposes.
 ## Credits
 
 Original game: **Team17** (1995), Andy Clitheroe et al. Reference sources:
-[mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg). Java version: **Guillaume Monet**,
+[mheyer32/ab3d-rtg](https://github.com/mheyer32/ab3d-rtg). Java version: **[Guillaume Monet](https://github.com/guillaumemonet)**,
 [Eloane Studio](https://studio.eloane.fr/). Start-up screen and data reading:
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit).
