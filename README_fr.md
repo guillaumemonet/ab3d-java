@@ -16,6 +16,7 @@ L'image est calculée par le moteur lui-même ; la fenêtre d'[amiga-port-kit](h
 |---|---|
 | ![Le menu](docs/images/menu.png) | ![Le niveau 1](docs/images/level_a.png) |
 | ![Le niveau 3](docs/images/level_c.png) | ![Le niveau 4](docs/images/level_d.png) |
+| ![Le menu sur Android](docs/images/android_menu.png) | ![Le niveau 1 sur Android, avec le pad tactile](docs/images/android_game.png) |
 
 *Ces images sont tirées de ce portage en fonctionnement. Le nom, le titre, les graphismes et tous les éléments
 d'origine d'Alien Breed 3D restent la propriété de leurs auteurs et ayants droit respectifs (Team17).*
