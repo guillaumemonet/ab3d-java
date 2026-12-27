@@ -255,7 +255,7 @@ Le portage est développé et testé uniquement sur des images de préservation 
 (images IPF de la Software Preservation Society, avec leur numéro SPS officiel). Il ne repose sur aucune version
 crackée ou modifiée du jeu, et ne les prend pas en charge.
 
-Ni le dépôt ni le paquet PC ne contiennent de données du jeu, et le portage ne les télécharge jamais. Les tables
+Ni le dépôt ni les paquets PC et Android ne contiennent de données du jeu, et le portage ne les télécharge jamais. Les tables
 que le programme d'origine contenait sont lues sur la disquette du joueur ; le dépôt ne note que leur position
 (`abd-pk.properties`), sans aucun de leurs octets.
 
@@ -285,6 +285,14 @@ Ce projet a pour but de préserver le comportement technique et l'expérience de
 tout en les rendant accessibles sur les systèmes modernes.
 
 Le moteur est fourni à des fins de compatibilité, de préservation et d'éducation.
+
+### Licence
+
+Le code de ce dépôt est sous [licence MIT](LICENSE). Elle ne couvre ni les données du jeu, que ce dépôt ne contient
+pas, ni le code source d'origine à partir duquel il a été écrit, qui reste à ses ayants droit (voir
+[Ayants droit](#ayants-droit)), ni le nom et le logo d'Eloane Studio : voir
+[branding/LICENSE.md](https://github.com/guillaumemonet/amiga-port-kit/blob/main/branding/LICENSE.md) dans
+amiga-port-kit. Les bibliothèques utilisées par le portage (amiga-port-kit, LWJGL) gardent leurs propres licences.
 
 ## Crédits
 

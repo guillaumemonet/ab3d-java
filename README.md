@@ -250,7 +250,7 @@ The port is developed and tested only on preservation images of the unmodified o
 Preservation Society IPF images, with their official SPS number). It relies on no cracked or modified version of
 the game, and does not support them.
 
-Neither the repository nor the PC package contains game data, and the port never downloads it. The tables the
+Neither the repository nor the PC and Android packages contain game data, and the port never downloads it. The tables the
 original program contained are read from the player's disk; the repository records only their position
 (`abd-pk.properties`), without any of their bytes.
 
@@ -279,6 +279,14 @@ This project aims to preserve the technical behaviour and playing experience of 
 them accessible on modern systems.
 
 The engine is provided for compatibility, preservation and educational purposes.
+
+### License
+
+The code of this repository is under the [MIT license](LICENSE). It covers neither the game data, which this
+repository does not contain, nor the original source code it was written from, which stays with its rights holders
+(see [Rights holders](#rights-holders)), nor the Eloane Studio name and logo: see
+[branding/LICENSE.md](https://github.com/guillaumemonet/amiga-port-kit/blob/main/branding/LICENSE.md) in
+amiga-port-kit. The libraries used by the port (amiga-port-kit, LWJGL) keep their own licenses.
 
 ## Credits
 
