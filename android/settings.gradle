@@ -1,0 +1,17 @@
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = 'ab3d-android'
+
+// Bibliothèque commune des portages (ports/amiga-port-kit), compilée avec le jeu.
+includeBuild('../../../amiga-port-kit')

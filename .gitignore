@@ -17,3 +17,9 @@ build/
 *.adz
 *.ipf
 build/dist/
+
+# Android : SDK local et signature, jamais versionnés
+/android/local.properties
+/android/keystore.properties
+/android/.gradle/
+/android/build/

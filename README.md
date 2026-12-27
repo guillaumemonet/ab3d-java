@@ -2,7 +2,7 @@
 
 *[Version française](README_fr.md)*
 
-The Amiga game **Alien Breed 3D** (Team17 / Ocean, 1995) in Java, for PC, run **from the original game files**.
+The Amiga game **Alien Breed 3D** (Team17 / Ocean, 1995) in Java, for PC and Android, run **from the original game files**.
 The repository contains no game data.
 
 The engine follows, routine by routine, the source code Team17 released in 1997 (see
@@ -19,6 +19,16 @@ window (LWJGL) shows it, in step with the screen at 50 frames a second, and read
 
 *These pictures are taken from this port running. The name, title, graphics and all original elements of Alien
 Breed 3D remain the property of their respective authors and rights holders (Team17).*
+
+## Playing
+
+Download the latest version from the [Releases](../../releases) page:
+
+- **PC (Windows)**: `AlienBreed3D-<version>-windows-x64.zip`, unzip it and run `AlienBreed3D\AlienBreed3D.exe`;
+  Java is included.
+- **Android**: `AlienBreed3D-<version>-android.apk`, to install (Android 8.0 or later).
+
+The disks are not included: at the first start the program offers to import them (see [Game data](#game-data)).
 
 ## Buying the game
 
@@ -54,11 +64,12 @@ textures and title screen; the rest (palettes, font, 3D models, weapon tables…
 ## Build and run
 
 ```
-./gradlew run                      # disks in ../adf, ~/.amiga-ports/ab3d/adf, or -Dab3d.adf=<folder>
-./gradlew jpackage                 # standalone application in build/dist/ (-Ppackage=msi, deb or dmg: installer)
+./gradlew run                      # PC; disks in ../adf, ~/.amiga-ports/ab3d/adf, or -Dab3d.adf=<folder>
+./gradlew release                  # PC: build/release/AlienBreed3D-<version>-windows-x64.zip, Java included
+./gradlew -p android assembleDebug # Android (Android SDK: ANDROID_HOME or android/local.properties)
 ```
 
-Java 21. The start-up screen, disk reading, import and the window come from
+Java 21; the Android SDK for the Android version. The start-up screen, disk reading, import and the window come from
 [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit). In the window: **F11** (or Alt+Enter) for
 full screen, **F12** to change the rendering (sharp, smooth, scanlines, CRT).
 
@@ -100,6 +111,21 @@ These are the original game's keys, which can be changed in CONTROL OPTIONS.
 | `D` | crouch |
 | `L` | look behind |
 | `1` to `5` | choose a weapon |
+
+On Android, and with a gamepad on PC:
+
+| Button | Action |
+|---|---|
+| D-pad or stick | forward, back, turn |
+| FIRE (A) | fire |
+| OPEN (B) | open a door, call a lift, use a switch |
+| GUN (X) | next weapon |
+| RUN (Y) | run |
+| L, R | sidestep |
+| PAUSE (Start) | pause |
+| MENU (Select) | leave the level |
+
+In the menu, the D-pad picks a line and FIRE confirms it. The password is typed on a keyboard.
 
 The marine has momentum: they speed up, slide a little when stopping, and turn with a slight lag.
 
@@ -153,6 +179,8 @@ emulation).
 | `ab3d.engine` | the engine: drawing (`WallDraw`, `FloorDraw`, `BitMapObj`, `PolyObj`, `PointRotation`, `OrderZones`), movement and collision (`MoveObject`, `Collision`), objects and enemies (`ObjectHandler`, `Enemy`, `AlienControl`, `Robot`, `Bullets`, `PlayerShot`), doors, lifts, switches, lights, sound | `objectmove`, `orderzones`, `aliencontrol.s`, `normalalien.s`, `robot.s`, `halfworm.s`, `tree.s`, `bigredthing.s`, `playershoot.s`, `anims`, the drawing file included by `jg.s` |
 | `ab3d.game` | the player and the game: `Player` (controls, momentum), `Shell` and `OptionScreen` (menu), `Password`, `Hud` (panel), `ModPlayer` (music) | `plr1control.s`, `controlloop.s`, `titlecop.s`, `jg.s` |
 | `ab3d.render` | turning the engine's picture into the screen image | `chunkyconvert.s` |
+| `ab3d.desktop` (`src/desktop`) | PC start-up: the kit's launcher, LWJGL window, keyboard, sound | — |
+| `ab3d.android` (`android/`) | Android app: the kit's game screen, touch pad, sound | — |
 
 `HdView`, in `ab3d.engine`, computes the extended-mode view from the same geometry as the original drawing; in
 ORIGINAL mode the original routines draw.

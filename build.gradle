@@ -24,6 +24,13 @@ tasks.named('processResources') {
     from(file('config_adf.json'))
 }
 
+// src/main : le jeu, commun au PC et à Android ; src/desktop : démarrage PC, fenêtre et son
+sourceSets {
+    main {
+        java.srcDir 'src/desktop/java'
+    }
+}
+
 java {
     toolchain {
         languageVersion = JavaLanguageVersion.of(21)
@@ -31,7 +38,7 @@ java {
 }
 
 application {
-    mainClass = 'ab3d.Ab3dGame'
+    mainClass = 'ab3d.desktop.Main'
     // Les disquettes sont trouvées par le lanceur d'amiga-port-kit.
 }
 
@@ -62,7 +69,7 @@ tasks.register('runtimeJar', Jar) {
     description = 'One jar holding the port and everything it links against'
     archiveBaseName = 'ab3d'
     manifest {
-        attributes 'Main-Class': 'ab3d.Ab3dGame'
+        attributes 'Main-Class': 'ab3d.desktop.Main'
     }
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     from sourceSets.main.output
@@ -99,6 +106,7 @@ tasks.register('jpackage', Exec) {
     doFirst {
         input.deleteDir()
         input.mkdirs()
+        out.deleteDir()                 // jpackage refuses to write over an earlier image
         out.mkdirs()
         copy {
             from tasks.runtimeJar.archiveFile
@@ -110,11 +118,27 @@ tasks.register('jpackage', Exec) {
         '--type', type,
         '--name', 'AlienBreed3D',
         '--app-version', project.version.toString(),
-        '--vendor', 'Guillaume Monet',
+        '--vendor', 'Eloane Studio',
         '--description', "Portage Java du moteur d'Alien Breed 3D",
         '--input', input.absolutePath,
         '--main-jar', 'ab3d-' + project.version + '.jar',
-        '--main-class', 'ab3d.Ab3dGame',
+        '--main-class', 'ab3d.desktop.Main',
         '--dest', out.absolutePath,
+        // java.desktop for the launcher and the sound, java.logging and jdk.unsupported for
+        // LWJGL, java.net.http and the elliptic curves of TLS for the launcher's links
+        '--add-modules', 'java.desktop,java.logging,jdk.unsupported,java.net.http,jdk.crypto.ec',
+        '--jlink-options', '--strip-debug --no-man-pages --no-header-files',
         '--java-options', '-Xmx1g'
+}
+
+// ./gradlew release -> build/release/AlienBreed3D-<version>-<os>-x64.zip, Java included
+tasks.register('release', Zip) {
+    group = 'distribution'
+    description = 'Zips the packaged game, ready to hand out'
+    dependsOn 'jpackage'
+    def os = org.gradle.internal.os.OperatingSystem.current()
+    def osName = os.isWindows() ? 'windows' : os.isMacOsX() ? 'macos' : 'linux'
+    from layout.buildDirectory.dir('dist')
+    archiveFileName = "AlienBreed3D-${project.version}-${osName}-x64.zip"
+    destinationDirectory = layout.buildDirectory.dir('release')
 }

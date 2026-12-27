@@ -1,0 +1,95 @@
+// Version Android : le jeu de ../src/main, avec l'écran, le son et les commandes tactiles du kit.
+//   ./gradlew -p android assembleDebug      (SDK Android : ANDROID_HOME ou android/local.properties)
+//   ./gradlew -p android assembleRelease    (signée quand android/keystore.properties existe)
+plugins {
+    id 'com.android.application' version '9.5.3'
+}
+
+def signing = new Properties()
+def signingFile = file('keystore.properties')
+if (signingFile.exists()) signingFile.withInputStream { signing.load(it) }
+
+android {
+    namespace = 'ab3d.android'
+    compileSdk = 36
+
+    defaultConfig {
+        applicationId = 'io.github.guillaumemonet.ab3d'
+        minSdk = 26         // le lanceur du kit : Android 8
+        targetSdk = 36
+        versionCode = 1
+        versionName = '0.1.0'
+    }
+
+    sourceSets {
+        main {
+            java.directories.add('../src/main/java')
+            resources.directories.add('../src/main/resources')
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        coreLibraryDesugaringEnabled = true
+    }
+
+    signingConfigs {
+        if (signingFile.exists()) {
+            release {
+                storeFile = file(signing.storeFile)
+                storePassword = signing.storePassword
+                keyAlias = signing.keyAlias
+                keyPassword = signing.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug { applicationIdSuffix = '.debug' }       // à côté de la version publiée
+        release {
+            minifyEnabled = false
+            if (signingFile.exists()) signingConfig = signingConfigs.release
+        }
+    }
+
+    lint {
+        fatal.add('NewApi')
+        abortOnError = true
+    }
+}
+
+dependencies {
+    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
+    // écran du jeu, pad tactile, manettes, lanceur (logo, recherche et import des disquettes)
+    implementation 'fr.eloane.kit:kit-display-android:0.12.0'
+    // dépackers (Crunch-Mania pour l'exécutable abd.pk)
+    implementation 'fr.eloane.kit:kit-amiga:0.12.0'
+}
+
+/** Copie config_adf.json (racine du dépôt) dans les assets, où le lanceur du kit le lit. */
+abstract class PortConfigAsset extends DefaultTask {
+    @InputFile
+    abstract RegularFileProperty getConfig()
+
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void copy() {
+        File out = outputDir.get().asFile
+        out.mkdirs()
+        java.nio.file.Files.copy(config.get().asFile.toPath(), new File(out, 'config_adf.json').toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+    }
+}
+
+def portConfigAsset = tasks.register('portConfigAsset', PortConfigAsset) {
+    config = file('../config_adf.json')
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(portConfigAsset, { it.outputDir })
+    }
+}

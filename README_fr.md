@@ -2,7 +2,7 @@
 
 *[English version](README.md)*
 
-Le jeu Amiga **Alien Breed 3D** (Team17 / Ocean, 1995) en Java, pour PC, lancé **à partir des fichiers du jeu
+Le jeu Amiga **Alien Breed 3D** (Team17 / Ocean, 1995) en Java, pour PC et Android, lancé **à partir des fichiers du jeu
 d'origine**. Le dépôt ne contient aucune donnée du jeu.
 
 Le moteur suit routine par routine le code source que Team17 a publié en 1997 (voir
@@ -19,6 +19,17 @@ L'image est calculée par le moteur lui-même ; la fenêtre d'[amiga-port-kit](h
 
 *Ces images sont tirées de ce portage en fonctionnement. Le nom, le titre, les graphismes et tous les éléments
 d'origine d'Alien Breed 3D restent la propriété de leurs auteurs et ayants droit respectifs (Team17).*
+
+## Jouer
+
+Téléchargez la dernière version depuis la page [Releases](../../releases) :
+
+- **PC (Windows)** : `AlienBreed3D-<version>-windows-x64.zip`, à décompresser, puis lancer
+  `AlienBreed3D\AlienBreed3D.exe` ; Java est inclus.
+- **Android** : `AlienBreed3D-<version>-android.apk`, à installer (Android 8.0 ou plus récent).
+
+Les disquettes ne sont pas fournies : au premier lancement, le programme propose de les importer (voir
+[Les données du jeu](#les-données-du-jeu)).
 
 ## Acheter le jeu
 
@@ -55,11 +66,12 @@ dans le programme de la disquette 1, aux places notées dans `src/main/resources
 ## Construire et lancer
 
 ```
-./gradlew run                      # disquettes dans ../adf, ~/.amiga-ports/ab3d/adf, ou -Dab3d.adf=<dossier>
-./gradlew jpackage                 # application autonome dans build/dist/ (-Ppackage=msi, deb ou dmg : installeur)
+./gradlew run                      # PC ; disquettes dans ../adf, ~/.amiga-ports/ab3d/adf, ou -Dab3d.adf=<dossier>
+./gradlew release                  # PC : build/release/AlienBreed3D-<version>-windows-x64.zip, Java inclus
+./gradlew -p android assembleDebug # Android (SDK Android : ANDROID_HOME ou android/local.properties)
 ```
 
-Java 21. L'écran de démarrage, la lecture des disquettes, l'import et la fenêtre viennent
+Java 21 ; le SDK Android pour la version Android. L'écran de démarrage, la lecture des disquettes, l'import et la fenêtre viennent
 d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit). Dans la fenêtre : **F11** (ou Alt+Entrée)
 pour le plein écran, **F12** pour changer de rendu (net, lissé, scanlines, CRT).
 
@@ -101,6 +113,21 @@ Ce sont celles du jeu d'origine, reconfigurables dans CONTROL OPTIONS.
 | `D` | s'accroupir |
 | `L` | regarder derrière soi |
 | `1` à `5` | choisir l'arme |
+
+Sur Android, et avec une manette sur PC :
+
+| Bouton | Action |
+|---|---|
+| Croix ou stick | avancer, reculer, tourner |
+| FIRE (A) | tirer |
+| OPEN (B) | ouvrir une porte, appeler un ascenseur, actionner un interrupteur |
+| GUN (X) | arme suivante |
+| RUN (Y) | courir |
+| L, R | pas de côté |
+| PAUSE (Start) | pause |
+| MENU (Select) | quitter le niveau |
+
+Dans le menu, la croix choisit une ligne et FIRE la valide. Le mot de passe se tape au clavier.
 
 Le marine a de l'élan : il accélère, glisse un peu à l'arrêt et tourne avec un temps de retard.
 
@@ -154,6 +181,8 @@ processeur).
 | `ab3d.engine` | le moteur : rendu (`WallDraw`, `FloorDraw`, `BitMapObj`, `PolyObj`, `PointRotation`, `OrderZones`), déplacement et collisions (`MoveObject`, `Collision`), objets et ennemis (`ObjectHandler`, `Enemy`, `AlienControl`, `Robot`, `Bullets`, `PlayerShot`), portes, ascenseurs, interrupteurs, lumières, son | `objectmove`, `orderzones`, `aliencontrol.s`, `normalalien.s`, `robot.s`, `halfworm.s`, `tree.s`, `bigredthing.s`, `playershoot.s`, `anims`, le fichier de rendu inclus par `jg.s` |
 | `ab3d.game` | le joueur et la partie : `Player` (contrôles, élan), `Shell` et `OptionScreen` (menu), `Password`, `Hud` (bandeau), `ModPlayer` (musique) | `plr1control.s`, `controlloop.s`, `titlecop.s`, `jg.s` |
 | `ab3d.render` | conversion de l'image du moteur | `chunkyconvert.s` |
+| `ab3d.desktop` (`src/desktop`) | démarrage sur PC : lanceur du kit, fenêtre LWJGL, clavier, son | — |
+| `ab3d.android` (`android/`) | application Android : écran du kit, pad tactile, son | — |
 
 `HdView`, dans `ab3d.engine`, calcule la vue en mode étendu à partir de la même géométrie que le rendu d'origine ;
 en mode ORIGINAL, ce sont les routines d'origine qui dessinent.

@@ -19,20 +19,22 @@ import ab3d.engine.Engine;
 import ab3d.render.Framebuffer;
 import ab3d.render.PortalRenderer;
 
-import ab3d.game.GpuCheck;
+import ab3d.game.SoundOut;
+import fr.eloane.kit.display.Button;
 import fr.eloane.kit.display.Frame;
 import fr.eloane.kit.display.Geometry;
 import fr.eloane.kit.display.Pad;
-import fr.eloane.kit.display.desktop.KitWindow;
 
 
 /**
  * Alien Breed 3D, rendered by the original software rasterizer logic and put on
- * screen in the kit's window (LWJGL).
+ * screen by the kit: its window on a PC ({@code ab3d.desktop.Main}), its game
+ * screen on Android.
  *
- * The window's job is deliberately small: it calls {@link #step} fifty times a
- * second, in time with the screen, hands over the keys, and shows the picture
- * {@link #frame} returns. Everything inside the picture is computed on the CPU.
+ * The kit's job is deliberately small: it calls {@link #step} fifty times a
+ * second, in time with the screen, hands over the pad and, on a PC, the keys,
+ * and shows the picture {@link #frame} returns. Everything inside the picture is
+ * computed on the CPU.
  *
  * How fine the view is drawn follows {@code -Dab3d.res=N}: the original's is
  * ninety-six by eighty, and N multiplies both without touching the field of
@@ -160,87 +162,33 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
     /** {@code PLR1_fire} and {@code PLR1_clicked}, from PLR1CONTROL.s. */
     private boolean oldFire;
 
+    /** The PC screen, {@link #FINE} picture pixels to each of the Amiga's. */
+    public static final Geometry GEOMETRY =
+            new Geometry(SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE, FINE);
+
+    /** Where the sound goes; null for none. */
+    private final SoundOut soundOut;
+
     /**
-     * Says which card the window is on, and asks before carrying on with an
-     * integrated one when the machine has another -- see {@link GpuCheck}.
+     * @param levelName the level to load first ({@code level_a} to {@code level_p}), or null
+     * @param soundOut  where the sound goes, or null for a silent game
      */
-    private static void checkGpu(KitWindow window) {
-        String gl = window.gpu() == null ? "inconnu" : window.gpu().renderer();
-        java.util.List<String> cards = GpuCheck.adapters();
-        String warn = GpuCheck.report(gl, cards);
-        if (warn == null) {
-            return;
+    public Ab3dGame(String levelName, SoundOut soundOut) {
+        if (levelName != null) {
+            this.levelName = levelName;
         }
-        System.err.println(warn + '\n' + GpuCheck.FIX);
-        // -Dab3d.gpu=ok: the warning stays, the question is not asked -- for a
-        // run nobody is watching, or a player who has heard it already
-        if (!"ok".equals(System.getProperty("ab3d.gpu"))
-                && cards.stream().anyMatch(c -> !GpuCheck.looksIntegrated(c))) {
-            // Asked on Swing's own thread, not this one. Blocking the window's
-            // thread on a modal dialog stops it answering Windows, which then
-            // calls it hung -- and closing it kills the process outright.
-            String text = String.join("\n", warn, "", GpuCheck.FIX, "",
-                                      "Continuer quand meme sur la carte integree ?");
-            javax.swing.SwingUtilities.invokeLater(() -> {
-                javax.swing.JOptionPane pane = new javax.swing.JOptionPane(text,
-                        javax.swing.JOptionPane.WARNING_MESSAGE,
-                        javax.swing.JOptionPane.YES_NO_OPTION);
-                javax.swing.JDialog d = pane.createDialog("Carte graphique");
-                d.setAlwaysOnTop(true);      // never lost behind the game window
-                d.setVisible(true);
-                d.dispose();
-                Object v = pane.getValue();
-                if (!(v instanceof Integer i) || i != javax.swing.JOptionPane.YES_OPTION) {
-                    System.err.println("Arret a la demande : " + GpuCheck.FIX);
-                    System.exit(0);
-                }
-            });
-        }
+        this.soundOut = soundOut;
     }
 
-    public static void main(String[] args) {
-        // Le lanceur d'amiga-port-kit : logo, recherche des deux disquettes
-        // (IPF, ADF ou zip), import si elles manquent ; puis elles sont
-        // montées en mémoire et le jeu ne lit plus que là.
-        try {
-            var config = ab3d.data.Disks.config();
-            var set = fr.eloane.kit.launcher.PortLauncher.launch(config,
-                    fr.eloane.kit.launcher.PortLauncher.Options.defaults()
-                            .withDirs(ab3d.data.Disks.dirs(config)).withExitOnQuit(false));
-            if (set == null || set.isEmpty()) {
-                return;                   // le joueur a quitté sans disquettes
-            }
-            GameData.use(ab3d.data.Disks.mount(set));
-        } catch (java.io.IOException e) {
-            throw new java.io.UncheckedIOException(e);
-        }
-
-        Ab3dGame app = new Ab3dGame();
-        if (args.length > 0) {
-            app.levelName = args[0];
-        }
-        // the PAL screen, FINE picture pixels to each of the Amiga's
-        KitWindow window = KitWindow.open("Alien Breed 3D", "ab3d",
-                new Geometry(SCREEN_WIDTH * FINE, SCREEN_HEIGHT * FINE, FINE));
-        checkGpu(window);
-        app.init();
-        // Every key goes into KeyMap, and the bindings decide what each one
-        // does -- which is the original's own arrangement, and the only one in
-        // which CHANGECONTROLS can mean anything.
-        window.onKey((key, scancode, pressed, mods) -> app.onKey(key, pressed));
-        window.run(app);
-        app.close();
-        window.close();
-    }
-
-    private void init() {
+    /** Reads the game data from the disks mounted by {@link GameData#use}. */
+    public void init() {
         framebuffer = new Framebuffer(FINE);
         try {
             GameData game = GameData.fromSystemProperty();
             level = Level.load(game, levelName);
             sine = SineTable.load(game);
             panel = new Hud(game);
-            noise = new Noise(ab3d.data.Samples.load(game));
+            noise = new Noise(ab3d.data.Samples.load(game), soundOut);
             if (!noise.open()) {
                 System.out.println("no audio output; the game runs silent");
             }
@@ -268,6 +216,13 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
     }
 
     @Override
+    public void paused(boolean on) {
+        if (noise != null) {
+            noise.pause(on);
+        }
+    }
+
+    @Override
     public void close() {
         if (noise != null) {
             noise.close();
@@ -275,9 +230,12 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
     }
 
     /** A key of the window, repeats left out, on the window's own thread. */
-    private void onKey(int key, boolean pressed) {
-        keys.set(key, pressed);
-        int raw = KeyMap.raw(key);
+    /**
+     * A key of the keyboard, already turned into its Amiga raw code, repeats left
+     * out; called on the same thread as {@link #step}.
+     */
+    public void key(int raw, boolean pressed) {
+        keys.set(raw, pressed);
         if (!pressed || raw < 0) {
             return;
         }
@@ -285,6 +243,11 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
             menuKey(raw);
             return;
         }
+        gameKey(raw);
+    }
+
+    /** A key going down during play. */
+    private void gameKey(int raw) {
         if (raw == RAW_ESC) {
             // the Escape key's byte set: MASTERQUITTING set, back to the menu, no jingle,
             // no password (endnomusic)
@@ -373,6 +336,72 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
                 }
             }
             default -> { }
+        }
+    }
+
+    /**
+     * The pad in the menus: up and down move, fire or the second button chooses,
+     * SELECT goes back -- the same as the keys.
+     */
+    private void menuPad(Pad pad) {
+        if (pad.pressed(Button.UP)) {
+            menuKey(RAW_UP);
+        } else if (pad.pressed(Button.DOWN)) {
+            menuKey(RAW_DOWN);
+        } else if (pad.pressed(Button.FIRE) || pad.pressed(Button.FIRE2)) {
+            menuKey(RAW_RETURN);
+        } else if (pad.pressed(Button.SELECT)) {
+            menuKey(RAW_ESC);
+        }
+    }
+
+    /**
+     * The pad during play (touch pad, gamepad): each button holds the key its
+     * action is bound to, so a rebinding in CONTROL OPTIONS follows.
+     *
+     * Directions walk and turn, FIRE fires, FIRE2 opens doors and works lifts
+     * and switches, L and R sidestep, Y runs, X takes the next gun the player
+     * has, START pauses and SELECT leaves the level.
+     */
+    private void playPad(Pad pad) {
+        hold(pad, Button.UP, Controls.Action.FORWARD);
+        hold(pad, Button.DOWN, Controls.Action.BACKWARD);
+        hold(pad, Button.LEFT, Controls.Action.TURN_LEFT);
+        hold(pad, Button.RIGHT, Controls.Action.TURN_RIGHT);
+        hold(pad, Button.FIRE, Controls.Action.FIRE);
+        hold(pad, Button.FIRE2, Controls.Action.OPERATE);
+        hold(pad, Button.L, Controls.Action.SIDESTEP_LEFT);
+        hold(pad, Button.R, Controls.Action.SIDESTEP_RIGHT);
+        hold(pad, Button.Y, Controls.Action.RUN);
+        if (pad.pressed(Button.START)) {
+            gameKey(RAW_P);
+        } else if (pad.pressed(Button.SELECT)) {
+            gameKey(RAW_ESC);
+        } else if (paused && pad.pressed(Button.FIRE)) {
+            paused = false;                         // fire leaves .waitpress, as the key does
+        } else if (pad.pressed(Button.X) && useTranscribed) {
+            nextGun();
+        }
+    }
+
+    private void hold(Pad pad, Button b, Controls.Action action) {
+        keys.pad(controls.key(action), pad.held(b));
+    }
+
+    /** The next gun the player has, in the order of the number keys. */
+    private void nextGun() {
+        int at = 0;
+        for (int i = 0; i < GunData.GUNVALS.length; i++) {
+            if (GunData.GUNVALS[i] == frame.gunSelected) {
+                at = i;
+            }
+        }
+        for (int n = 1; n <= GunData.GUNVALS.length; n++) {
+            int slot = GunData.GUNVALS[(at + n) % GunData.GUNVALS.length];
+            if (frame.gunData.has(slot)) {
+                frame.gunSelected = slot;
+                return;
+            }
         }
     }
 
@@ -468,9 +497,11 @@ public final class Ab3dGame implements fr.eloane.kit.display.Game {
     public void step(Pad pad) {
         stale = true;
         if (shell.state != Shell.State.PLAY) {
+            menuPad(pad);
             shell.tick();
             return;
         }
+        playPad(pad);
         // TempFrames: how many vertical blanks the controls ran this frame.
         // None means the screen is redrawn and nothing else happens -- the
         // original's main loop cannot outrun the vertical blank, so every frame

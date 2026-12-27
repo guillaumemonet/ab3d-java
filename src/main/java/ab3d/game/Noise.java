@@ -2,9 +2,6 @@ package ab3d.game;
 
 import ab3d.data.Samples;
 
-import javax.sound.sampled.AudioFormat;
-import javax.sound.sampled.AudioSystem;
-import javax.sound.sampled.SourceDataLine;
 
 /**
  * {@code MakeSomeNoise}, from source/jg.s, and the four channels it writes to.
@@ -42,7 +39,10 @@ public final class Noise implements ab3d.engine.Sound {
     private static final int BUFFER = 1024;
 
     private final Samples samples;
-    private SourceDataLine line;
+    /** Where the mix goes. */
+    private final SoundOut out;
+    /** The output is open. */
+    private volatile boolean line;
     private Thread pump;
     private volatile boolean running;
 
@@ -69,8 +69,14 @@ public final class Noise implements ab3d.engine.Sound {
     /** Sounds asked for and sounds actually started, for checking. */
     public int asked, played, dropped, noRoom;
 
+    /** Without an output: the game runs silent. */
     public Noise(Samples samples) {
+        this(samples, null);
+    }
+
+    public Noise(Samples samples, SoundOut out) {
         this.samples = samples;
+        this.out = out;
         for (int i = 0; i < VOICES; i++) {
             voices[i] = new Voice();
         }
@@ -78,30 +84,33 @@ public final class Noise implements ab3d.engine.Sound {
 
     /** Opens the audio line. A machine with no sound simply stays quiet. */
     public boolean open() {
-        try {
-            AudioFormat fmt = new AudioFormat(Samples.RATE, 16, 2, true, false);
-            line = AudioSystem.getSourceDataLine(fmt);
-            line.open(fmt, BUFFER * 8);
-            line.start();
-            running = true;
-            pump = new Thread(this::mix, "ab3d-sound");
-            pump.setDaemon(true);
-            pump.start();
-            return true;
-        } catch (Exception e) {
-            line = null;
+        if (out == null || !out.open((int) Samples.RATE, BUFFER * 8)) {
             return false;
+        }
+        line = true;
+        running = true;
+        pump = new Thread(this::mix, "ab3d-sound");
+        pump.setDaemon(true);
+        pump.start();
+        return true;
+    }
+
+    /** Quiet while the game is not on screen. */
+    public void pause(boolean on) {
+        if (out != null) {
+            out.pause(on);
         }
     }
 
+
     public void close() {
         running = false;
-        if (line != null) {
-            line.stop();
-            line.close();
-            line = null;
+        if (line) {
+            line = false;
+            out.close();
         }
     }
+
 
     /**
      * {@code MakeSomeNoise}.
@@ -117,7 +126,7 @@ public final class Noise implements ab3d.engine.Sound {
     public void play(int sample, int x, int z, int volume, int id,
                      boolean notIfPlaying) {
         asked++;
-        if (line == null || !samples.has(sample)) {
+        if (!line || !samples.has(sample)) {
             return;
         }
         if (notIfPlaying) {
@@ -241,7 +250,7 @@ public final class Noise implements ab3d.engine.Sound {
                     }
                 }
             }
-            line.write(out, 0, out.length);
+            this.out.write(out, out.length);
         }
     }
 
