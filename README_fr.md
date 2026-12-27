@@ -20,6 +20,17 @@ L'image est calculée par le moteur lui-même ; la fenêtre d'[amiga-port-kit](h
 *Ces images sont tirées de ce portage en fonctionnement. Le nom, le titre, les graphismes et tous les éléments
 d'origine d'Alien Breed 3D restent la propriété de leurs auteurs et ayants droit respectifs (Team17).*
 
+## Acheter le jeu
+
+*Alien Breed 3D* est de nouveau vendu par Team17 dans l'**Alien Breed 35th Anniversary Collection** (2026) :
+[page Steam](https://store.steampowered.com/app/4870460/Alien_Breed_35th_Anniversary_Collection/).
+
+**Compatibilité avec ce portage non vérifiée.** Le portage a besoin des images des disquettes Amiga d'origine
+(SPS 0624, voir ci-dessous). On ne sait pas si la collection les fournit sous une forme utilisable (fichiers
+`.adf` ou `.ipf` identiques aux disquettes d'origine) ou si le jeu n'y tourne que dans son propre émulateur.
+Acheter la collection soutient les ayants droit et donne le droit de jouer au jeu, mais ne garantit pas de
+pouvoir lancer ce portage. Les disquettes d'origine d'occasion conviennent aussi.
+
 ## Les données du jeu
 
 Le portage a besoin des **deux disquettes de la version d'origine**, que vous devez posséder. Il est développé et
@@ -36,9 +47,6 @@ Les images peuvent être fournies en `.ipf`, `.adf`, `.adz` ou `.zip` : elles so
 que soit leur nom. Au lancement, le lanceur d'[amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit)
 les cherche dans `-Dab3d.adf=<dossier>`, `~/.amiga-ports/ab3d/adf`, `./adf` et `../adf` ; s'il ne les trouve pas,
 il propose de les **importer**. Le portage ne télécharge jamais le jeu.
-
-Le jeu est de nouveau vendu par Team17 dans l'**Alien Breed 35th Anniversary Collection** (2026, Steam et autres
-boutiques) ; on peut aussi utiliser des disquettes d'origine d'occasion.
 
 Rien n'est extrait sur le disque : les disquettes sont lues en mémoire. Elles portent les seize niveaux, les sons,
 les sprites, les textures et l'écran-titre ; le reste (palettes, police, modèles 3D, fiches des armes…) est lu

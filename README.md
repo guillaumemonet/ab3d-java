@@ -20,6 +20,17 @@ window (LWJGL) shows it, in step with the screen at 50 frames a second, and read
 *These pictures are taken from this port running. The name, title, graphics and all original elements of Alien
 Breed 3D remain the property of their respective authors and rights holders (Team17).*
 
+## Buying the game
+
+*Alien Breed 3D* is on sale again from Team17 in the **Alien Breed 35th Anniversary Collection** (2026):
+[Steam page](https://store.steampowered.com/app/4870460/Alien_Breed_35th_Anniversary_Collection/).
+
+**Compatibility with this port is not verified.** The port needs the images of the original Amiga disks (SPS
+0624, see below). It is not known whether the collection provides them in a usable form (`.adf` or `.ipf` files
+identical to the original disks), or whether the game only runs there in its own emulator. Buying the collection
+supports the rights holders and gives you the right to play the game, but does not guarantee that this port will
+run. Second-hand original disks work too.
+
 ## Game data
 
 The port needs the **two disks of the original release**, which you must own. It is developed and tested on
@@ -35,9 +46,6 @@ Images can be given as `.ipf`, `.adf`, `.adz` or `.zip`: they are recognised by 
 name. At start-up the [amiga-port-kit](https://github.com/guillaumemonet/amiga-port-kit) launcher looks for them
 in `-Dab3d.adf=<folder>`, `~/.amiga-ports/ab3d/adf`, `./adf` and `../adf`; if they are not there it offers to
 **import** them. The port never downloads the game.
-
-The game is on sale again from Team17 in the **Alien Breed 35th Anniversary Collection** (2026, Steam and other
-stores); second-hand original disks work too.
 
 Nothing is extracted to disk: the disks are read in memory. They hold the sixteen levels, the sounds, sprites,
 textures and title screen; the rest (palettes, font, 3D models, weapon tables…) is read from the program on disk
